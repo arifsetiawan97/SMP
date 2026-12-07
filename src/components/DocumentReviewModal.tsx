@@ -11,7 +11,7 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { getPdfBlobUrl } from '../services/exportService';
+import { getPdfBlobUrl, PaperOrientation } from '../services/exportService';
 
 interface DocumentReviewModalProps {
   isOpen: boolean;
@@ -20,6 +20,8 @@ interface DocumentReviewModalProps {
   subtitle?: string;
   doc: jsPDF | null;
   fileName: string;
+  orientation?: PaperOrientation;
+  onChangeOrientation?: (orientation: PaperOrientation) => void;
   onDownloaded?: () => void;
 }
 
@@ -30,6 +32,8 @@ export const DocumentReviewModal: React.FC<DocumentReviewModalProps> = ({
   subtitle,
   doc,
   fileName,
+  orientation,
+  onChangeOrientation,
   onDownloaded,
 }) => {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
@@ -39,15 +43,13 @@ export const DocumentReviewModal: React.FC<DocumentReviewModalProps> = ({
 
   useEffect(() => {
     if (!isOpen || !doc) {
-      if (blobUrl) {
-        URL.revokeObjectURL(blobUrl);
-        setBlobUrl(null);
-      }
+      setBlobUrl(null);
       return;
     }
 
+    let url = '';
     try {
-      const url = getPdfBlobUrl(doc);
+      url = getPdfBlobUrl(doc);
       setBlobUrl(url);
       setPageCount(doc.getNumberOfPages?.() || 1);
     } catch (err) {
@@ -55,8 +57,8 @@ export const DocumentReviewModal: React.FC<DocumentReviewModalProps> = ({
     }
 
     return () => {
-      if (blobUrl) {
-        URL.revokeObjectURL(blobUrl);
+      if (url) {
+        URL.revokeObjectURL(url);
       }
     };
   }, [isOpen, doc]);
@@ -101,11 +103,14 @@ export const DocumentReviewModal: React.FC<DocumentReviewModalProps> = ({
     }
   };
 
+  const orientationLabel =
+    orientation === 'landscape' ? 'Lanskap' : orientation === 'portrait' ? 'Potret' : '';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden">
         {/* Header Bar */}
-        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div className="px-5 py-3.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-blue-600/30 border border-blue-400/40 flex items-center justify-center text-blue-300 shrink-0">
               <Eye className="w-5 h-5 text-blue-300" />
@@ -123,14 +128,46 @@ export const DocumentReviewModal: React.FC<DocumentReviewModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {/* Orientation Toggle: Potret / Lanskap */}
+            {onChangeOrientation && (
+              <div
+                className="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700"
+                role="group"
+                aria-label="Orientasi Kertas"
+              >
+                <button
+                  type="button"
+                  onClick={() => onChangeOrientation('portrait')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                    orientation !== 'landscape'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Potret
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeOrientation('landscape')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                    orientation === 'landscape'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Lanskap
+                </button>
+              </div>
+            )}
+
             {/* Open in New Tab Button */}
             {blobUrl && (
               <button
                 type="button"
                 onClick={handleOpenInNewTab}
                 title="Buka PDF di tab browser baru"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors border border-slate-700"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition-colors border border-slate-700 cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Tab Baru</span>
@@ -172,7 +209,7 @@ export const DocumentReviewModal: React.FC<DocumentReviewModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
               title="Tutup Pratinjau"
             >
               <X className="w-5 h-5" />
@@ -211,7 +248,7 @@ export const DocumentReviewModal: React.FC<DocumentReviewModalProps> = ({
           <div className="flex items-center gap-4 text-[11px]">
             <span className="flex items-center gap-1 text-slate-500">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              Format Siap Cetak (A4)
+              Format Siap Cetak (A4{orientationLabel ? ` • ${orientationLabel}` : ''})
             </span>
             <div className="flex items-center gap-2">
               <button

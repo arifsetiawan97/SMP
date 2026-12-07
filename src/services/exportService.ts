@@ -137,6 +137,8 @@ export function drawOfficialLetterhead(
 /**
  * Generate Master PDF Schedule
  */
+export type PaperOrientation = 'portrait' | 'landscape';
+
 /**
  * Helper to get Blob URL from jsPDF document for in-app preview/review
  */
@@ -146,23 +148,28 @@ export function getPdfBlobUrl(doc: jsPDF): string {
 }
 
 /**
- * Build Master Schedule PDF Document (Landscape A4)
+ * Build Master Schedule PDF Document (Portrait or Landscape A4)
  */
 export function buildMasterSchedulePDFDoc(
   config: ExamTimeConfig,
   slots: ExamScheduleSlot[],
-  teachers: Teacher[]
+  teachers: Teacher[],
+  orientation: PaperOrientation = 'landscape'
 ): jsPDF {
+  const isLandscape = orientation === 'landscape';
   const doc = new jsPDF({
-    orientation: 'landscape',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
-  const pageWidth = 297;
+  const pageWidth = isLandscape ? 297 : 210;
+  const pageHeight = isLandscape ? 210 : 297;
+
   const startTableY = drawOfficialLetterhead(doc, config, pageWidth, {
     documentTitle: `JADWAL PELAKSANAAN & PEMBAGIAN PENGAWAS ${config.examType.toUpperCase()}`,
     documentSubtitle: `Tahun Ajaran ${config.academicYear} - Semester ${config.semester}`,
+    compact: !isLandscape,
   });
 
   // Prepare table data grouped by Day & Session & Room (TANPA KELAS)
@@ -178,6 +185,7 @@ export function buildMasterSchedulePDFDoc(
 
   autoTable(doc, {
     startY: startTableY + 2,
+    margin: isLandscape ? { left: 14, right: 14 } : { left: 12, right: 12 },
     head: [[
       'No',
       'Hari & Tanggal',
@@ -190,8 +198,8 @@ export function buildMasterSchedulePDFDoc(
     body: tableRows,
     theme: 'grid',
     styles: {
-      fontSize: 8.5,
-      cellPadding: 2,
+      fontSize: isLandscape ? 8.5 : 7.5,
+      cellPadding: isLandscape ? 2 : 1.7,
       valign: 'middle',
     },
     headStyles: {
@@ -199,32 +207,48 @@ export function buildMasterSchedulePDFDoc(
       textColor: [255, 255, 255],
       fontStyle: 'bold',
       halign: 'center',
+      fontSize: isLandscape ? 8.5 : 7.5,
     },
-    columnStyles: {
-      0: { cellWidth: 10, halign: 'center' },
-      1: { cellWidth: 42 },
-      2: { cellWidth: 32, halign: 'center' },
-      3: { cellWidth: 32, halign: 'center' },
-      4: { cellWidth: 60 },
-      5: { cellWidth: 50 },
-      6: { cellWidth: 43 },
-    },
+    columnStyles: isLandscape
+      ? {
+          0: { cellWidth: 10, halign: 'center' },
+          1: { cellWidth: 42 },
+          2: { cellWidth: 32, halign: 'center' },
+          3: { cellWidth: 32, halign: 'center' },
+          4: { cellWidth: 60 },
+          5: { cellWidth: 50 },
+          6: { cellWidth: 43 },
+        }
+      : {
+          0: { cellWidth: 8, halign: 'center' },
+          1: { cellWidth: 30 },
+          2: { cellWidth: 24, halign: 'center' },
+          3: { cellWidth: 22, halign: 'center' },
+          4: { cellWidth: 38 },
+          5: { cellWidth: 32 },
+          6: { cellWidth: 32 },
+        },
   });
 
   // Footer / Lembar Pengesahan (Kepala Sekolah Kiri, Ketua Panitia Kanan)
   // @ts-expect-error jspdf-autotable adds lastAutoTable to doc
   let finalY = (doc.lastAutoTable?.finalY || 160) + 10;
-  
-  // If table reached the bottom, add a new clean page for Lembar Pengesahan
-  if (finalY > 165) {
-    doc.addPage('a4', 'landscape');
-    finalY = 30;
+
+  let addedSignaturePage = false;
+  const maxSignatureStartY = pageHeight - 45;
+  if (finalY > maxSignatureStartY) {
+    doc.addPage('a4', orientation);
+    finalY = 28;
+    addedSignaturePage = true;
   }
 
-  const signatureY = Math.max(finalY, 150);
+  const signatureY = addedSignaturePage
+    ? 28
+    : Math.max(finalY, isLandscape ? 148 : 210);
+
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
-  
+
   const chairmanIdLabel = config.committeeChairmanIdType || 'NIP';
   const headmasterIdLabel = config.headmasterIdType || 'NIP';
 
@@ -248,29 +272,32 @@ export function buildMasterSchedulePDFDoc(
     examDateStr = new Date(config.startDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
+  const leftSigX = isLandscape ? 30 : 18;
+  const rightSigX = isLandscape ? 200 : 128;
+
   // KIRI: Kepala Sekolah (Penandatangan & Pengesahan Utama)
-  doc.text(`Mengetahui,`, 30, signatureY);
-  doc.text(`Kepala ${config.schoolName},`, 30, signatureY + 5);
+  doc.text(`Mengetahui,`, leftSigX, signatureY);
+  doc.text(`Kepala ${config.schoolName},`, leftSigX, signatureY + 5);
   doc.setFont('helvetica', 'bold');
-  doc.text(config.headmasterName, 30, signatureY + 25);
+  doc.text(config.headmasterName, leftSigX, signatureY + 25);
   doc.setFont('helvetica', 'normal');
-  doc.text(`${headmasterIdLabel}. ${config.headmasterNip || '-'}`, 30, signatureY + 30);
+  doc.text(`${headmasterIdLabel}. ${config.headmasterNip || '-'}`, leftSigX, signatureY + 30);
 
   // KANAN: Ketua Panitia Ujian (Pelaksana)
-  doc.text(`Ditetapkan di: ${city}`, 200, signatureY);
+  doc.text(`Ditetapkan di: ${city}`, rightSigX, signatureY);
   if (examDateStr) {
-    doc.text(`Pada tanggal: ${examDateStr}`, 200, signatureY + 4);
-    doc.text(`Ketua Panitia Ujian,`, 200, signatureY + 9);
+    doc.text(`Pada tanggal: ${examDateStr}`, rightSigX, signatureY + 4);
+    doc.text(`Ketua Panitia Ujian,`, rightSigX, signatureY + 9);
     doc.setFont('helvetica', 'bold');
-    doc.text(config.committeeChairmanName, 200, signatureY + 29);
+    doc.text(config.committeeChairmanName, rightSigX, signatureY + 29);
     doc.setFont('helvetica', 'normal');
-    doc.text(`${chairmanIdLabel}. ${config.committeeChairmanNip || '-'}`, 200, signatureY + 34);
+    doc.text(`${chairmanIdLabel}. ${config.committeeChairmanNip || '-'}`, rightSigX, signatureY + 34);
   } else {
-    doc.text(`Ketua Panitia Ujian,`, 200, signatureY + 5);
+    doc.text(`Ketua Panitia Ujian,`, rightSigX, signatureY + 5);
     doc.setFont('helvetica', 'bold');
-    doc.text(config.committeeChairmanName, 200, signatureY + 25);
+    doc.text(config.committeeChairmanName, rightSigX, signatureY + 25);
     doc.setFont('helvetica', 'normal');
-    doc.text(`${chairmanIdLabel}. ${config.committeeChairmanNip || '-'}`, 200, signatureY + 30);
+    doc.text(`${chairmanIdLabel}. ${config.committeeChairmanNip || '-'}`, rightSigX, signatureY + 30);
   }
 
   return doc;
@@ -279,22 +306,28 @@ export function buildMasterSchedulePDFDoc(
 export function generateMasterSchedulePDF(
   config: ExamTimeConfig,
   slots: ExamScheduleSlot[],
-  teachers: Teacher[]
+  teachers: Teacher[],
+  orientation: PaperOrientation = 'landscape'
 ): void {
-  const doc = buildMasterSchedulePDFDoc(config, slots, teachers);
-  doc.save(`Jadwal_Master_${config.schoolName.replace(/\s+/g, '_')}_${config.semester}.pdf`);
+  const doc = buildMasterSchedulePDFDoc(config, slots, teachers, orientation);
+  doc.save(`Jadwal_Master_${config.schoolName.replace(/\s+/g, '_')}_${config.semester}_${orientation}.pdf`);
 }
 
 /**
- * Build PDF Slips per Teacher Document
+ * Build PDF Slips per Teacher Document (Portrait or Landscape A4)
  */
 export function buildTeacherSlipsPDFDoc(
   config: ExamTimeConfig,
   teachers: Teacher[],
-  slots: ExamScheduleSlot[]
+  slots: ExamScheduleSlot[],
+  orientation: PaperOrientation = 'portrait'
 ): jsPDF {
+  const isLandscape = orientation === 'landscape';
+  const pageWidth = isLandscape ? 297 : 210;
+  const pageHeight = isLandscape ? 210 : 297;
+
   const doc = new jsPDF({
-    orientation: 'portrait',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
@@ -320,7 +353,7 @@ export function buildTeacherSlipsPDFDoc(
   }
 
   activeTeachers.forEach((teacher, tIdx) => {
-    if (tIdx > 0) doc.addPage();
+    if (tIdx > 0) doc.addPage('a4', orientation);
 
     // Teacher specific slots
     const teacherSlots = slots.filter(
@@ -328,7 +361,7 @@ export function buildTeacherSlipsPDFDoc(
     );
 
     // KOP Header with Logos & Kabupaten
-    const startContentY = drawOfficialLetterhead(doc, config, 210, {
+    const startContentY = drawOfficialLetterhead(doc, config, pageWidth, {
       documentTitle: 'SURAT TUGAS & JADWAL PENGAWAS UJIAN',
       documentSubtitle: `${config.examType} - Tahun Ajaran ${config.academicYear}`,
       compact: true,
@@ -339,9 +372,10 @@ export function buildTeacherSlipsPDFDoc(
     const headmasterIdLabel = config.headmasterIdType || 'NIP';
 
     const infoBoxY = startContentY + 2;
+    const boxWidth = pageWidth - 30;
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(15, infoBoxY, 180, 24, 2, 2, 'FD');
+    doc.roundedRect(15, infoBoxY, boxWidth, 24, 2, 2, 'FD');
     doc.setFontSize(9);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(30, 41, 59);
@@ -368,24 +402,39 @@ export function buildTeacherSlipsPDFDoc(
 
     autoTable(doc, {
       startY: infoBoxY + 28,
+      margin: { left: 15, right: 15 },
       head: [['No', 'Hari & Tanggal', 'Waktu / Sesi', 'Ruang', 'Mata Pelajaran', 'Peran']],
       body: tableData.length > 0 ? tableData : [['-', 'Tidak ada jadwal', '-', '-', '-', '-']],
       theme: 'grid',
-      styles: { fontSize: 8.5, cellPadding: 2.5, valign: 'middle' },
+      styles: { fontSize: 8.5, cellPadding: isLandscape ? 2 : 2.5, valign: 'middle' },
       headStyles: { fillColor: [44, 62, 80], textColor: [255, 255, 255], halign: 'center' },
-      columnStyles: {
-        0: { cellWidth: 10, halign: 'center' },
-        1: { cellWidth: 40 },
-        2: { cellWidth: 32, halign: 'center' },
-        3: { cellWidth: 30, halign: 'center' },
-        4: { cellWidth: 43 },
-        5: { cellWidth: 25, halign: 'center' },
-      },
+      columnStyles: isLandscape
+        ? {
+            0: { cellWidth: 12, halign: 'center' },
+            1: { cellWidth: 58 },
+            2: { cellWidth: 42, halign: 'center' },
+            3: { cellWidth: 40, halign: 'center' },
+            4: { cellWidth: 75 },
+            5: { cellWidth: 40, halign: 'center' },
+          }
+        : {
+            0: { cellWidth: 10, halign: 'center' },
+            1: { cellWidth: 40 },
+            2: { cellWidth: 32, halign: 'center' },
+            3: { cellWidth: 30, halign: 'center' },
+            4: { cellWidth: 43 },
+            5: { cellWidth: 25, halign: 'center' },
+          },
     });
 
     // Instructions Box
     // @ts-expect-error jspdf-autotable
-    const afterTableY = (doc.lastAutoTable?.finalY || 140) + 8;
+    let afterTableY = (doc.lastAutoTable?.finalY || 140) + 7;
+    if (afterTableY + 48 > pageHeight - 10) {
+      doc.addPage('a4', orientation);
+      afterTableY = 20;
+    }
+
     doc.setFontSize(8);
     doc.setFont('helvetica', 'italic');
     doc.text('Catatan Penting Pengawas:', 15, afterTableY);
@@ -394,16 +443,17 @@ export function buildTeacherSlipsPDFDoc(
     doc.text('3. Apabila berhalangan hadir karena sakit/tugas dinas, wajib mengonfirmasi panitia H-1 untuk penggantian.', 15, afterTableY + 12);
 
     // Signature
-    const sigY = afterTableY + 22;
-    if (sigY < 265) {
+    const sigY = afterTableY + 21;
+    const sigX = isLandscape ? 195 : 130;
+    if (sigY + 26 < pageHeight) {
       doc.setFontSize(9);
       doc.setFont('helvetica', 'normal');
-      doc.text(`${teacherSlipCity}, ${examDateStr || '........................'}`, 130, sigY - 5);
-      doc.text(`Kepala ${config.schoolName},`, 130, sigY);
+      doc.text(`${teacherSlipCity}, ${examDateStr || '........................'}`, sigX, sigY - 5);
+      doc.text(`Kepala ${config.schoolName},`, sigX, sigY);
       doc.setFont('helvetica', 'bold');
-      doc.text(config.headmasterName, 130, sigY + 20);
+      doc.text(config.headmasterName, sigX, sigY + 18);
       doc.setFont('helvetica', 'normal');
-      doc.text(`${headmasterIdLabel}. ${config.headmasterNip || '-'}`, 130, sigY + 24);
+      doc.text(`${headmasterIdLabel}. ${config.headmasterNip || '-'}`, sigX, sigY + 22);
     }
   });
 
@@ -413,10 +463,11 @@ export function buildTeacherSlipsPDFDoc(
 export function generateTeacherSlipsPDF(
   config: ExamTimeConfig,
   teachers: Teacher[],
-  slots: ExamScheduleSlot[]
+  slots: ExamScheduleSlot[],
+  orientation: PaperOrientation = 'portrait'
 ): void {
-  const doc = buildTeacherSlipsPDFDoc(config, teachers, slots);
-  doc.save(`Slip_Jadwal_Pengawas_Semua_Guru_${config.schoolName.replace(/\s+/g, '_')}.pdf`);
+  const doc = buildTeacherSlipsPDFDoc(config, teachers, slots, orientation);
+  doc.save(`Slip_Jadwal_Pengawas_Semua_Guru_${config.schoolName.replace(/\s+/g, '_')}_${orientation}.pdf`);
 }
 
 /**
@@ -511,10 +562,15 @@ export function formatFormalIndonesianDate(
  */
 export function buildAttendanceAndBAP_PDFDoc(
   config: ExamTimeConfig,
-  slots: ExamScheduleSlot[]
+  slots: ExamScheduleSlot[],
+  orientation: PaperOrientation = 'portrait'
 ): jsPDF {
+  const isLandscape = orientation === 'landscape';
+  const pageWidth = isLandscape ? 297 : 210;
+  const pageHeight = isLandscape ? 210 : 297;
+
   const doc = new jsPDF({
-    orientation: 'portrait',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
@@ -540,7 +596,7 @@ export function buildAttendanceAndBAP_PDFDoc(
   });
 
   uniqueSessions.forEach((sess, idx) => {
-    if (idx > 0) doc.addPage('a4', 'portrait');
+    if (idx > 0) doc.addPage('a4', orientation);
 
     const sessionSlots = slots.filter(
       (s) => s.dateStr === sess.dateStr && s.sessionIndex === sess.sessionIndex
@@ -555,7 +611,7 @@ export function buildAttendanceAndBAP_PDFDoc(
       sessionSlots.some((s) => Boolean(s.invigilator2Name && s.invigilator2Name !== '-'));
 
     // KOP Header with Logos & Kabupaten (Compact height ~36-40mm)
-    const startTableY = drawOfficialLetterhead(doc, config, 210, {
+    const startTableY = drawOfficialLetterhead(doc, config, pageWidth, {
       documentTitle: 'DAFTAR HADIR PENGAWAS & BERITA ACARA UJIAN',
       documentSubtitle: `Hari/Tanggal: ${sess.dateStr} | Sesi ${sess.sessionIndex} (${sess.startTime} - ${sess.endTime} WIB)`,
       compact: true,
@@ -580,8 +636,8 @@ export function buildAttendanceAndBAP_PDFDoc(
         theme: 'grid',
         margin: { left: 12, right: 12 },
         styles: {
-          fontSize: 8,
-          cellPadding: 2.2,
+          fontSize: isLandscape ? 8.5 : 8,
+          cellPadding: isLandscape ? 2.4 : 2.2,
           valign: 'middle',
           textColor: [15, 23, 42],
         },
@@ -590,17 +646,27 @@ export function buildAttendanceAndBAP_PDFDoc(
           textColor: [255, 255, 255],
           fontStyle: 'bold',
           halign: 'center',
-          fontSize: 8,
+          fontSize: isLandscape ? 8.5 : 8,
         },
-        columnStyles: {
-          0: { cellWidth: 8, halign: 'center' },
-          1: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
-          2: { cellWidth: 39 },
-          3: { cellWidth: 35 },
-          4: { cellWidth: 22, halign: 'left' },
-          5: { cellWidth: 35 },
-          6: { cellWidth: 22, halign: 'left' },
-        },
+        columnStyles: isLandscape
+          ? {
+              0: { cellWidth: 10, halign: 'center' },
+              1: { cellWidth: 30, halign: 'center', fontStyle: 'bold' },
+              2: { cellWidth: 59 },
+              3: { cellWidth: 52 },
+              4: { cellWidth: 35, halign: 'left' },
+              5: { cellWidth: 52 },
+              6: { cellWidth: 35, halign: 'left' },
+            }
+          : {
+              0: { cellWidth: 8, halign: 'center' },
+              1: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
+              2: { cellWidth: 39 },
+              3: { cellWidth: 35 },
+              4: { cellWidth: 22, halign: 'left' },
+              5: { cellWidth: 35 },
+              6: { cellWidth: 22, halign: 'left' },
+            },
       });
     } else {
       // 1 Pengawas per Ruang: Nama Pengawas Ruang, Tanda Tangan (TANPA KELAS)
@@ -631,13 +697,21 @@ export function buildAttendanceAndBAP_PDFDoc(
           halign: 'center',
           fontSize: 8.5,
         },
-        columnStyles: {
-          0: { cellWidth: 10, halign: 'center' },
-          1: { cellWidth: 28, halign: 'center', fontStyle: 'bold' },
-          2: { cellWidth: 48 },
-          3: { cellWidth: 52 },
-          4: { cellWidth: 42, halign: 'left' },
-        },
+        columnStyles: isLandscape
+          ? {
+              0: { cellWidth: 12, halign: 'center' },
+              1: { cellWidth: 40, halign: 'center', fontStyle: 'bold' },
+              2: { cellWidth: 75 },
+              3: { cellWidth: 80 },
+              4: { cellWidth: 66, halign: 'left' },
+            }
+          : {
+              0: { cellWidth: 10, halign: 'center' },
+              1: { cellWidth: 28, halign: 'center', fontStyle: 'bold' },
+              2: { cellWidth: 48 },
+              3: { cellWidth: 52 },
+              4: { cellWidth: 42, halign: 'left' },
+            },
       });
     }
 
@@ -646,9 +720,10 @@ export function buildAttendanceAndBAP_PDFDoc(
 
     // Check if Catatan Berita Acara & Signatures fit on current page cleanly
     let titleY = finalTableY + 8;
-    if (titleY + 68 > 270) {
-      doc.addPage('a4', 'portrait');
-      titleY = 22;
+    const maxContentBottom = pageHeight - 18;
+    if (titleY + 64 > maxContentBottom) {
+      doc.addPage('a4', orientation);
+      titleY = 20;
     }
 
     // 1. Heading CATATAN BERITA ACARA (Clearly spaced above the box)
@@ -657,12 +732,13 @@ export function buildAttendanceAndBAP_PDFDoc(
     doc.setTextColor(30, 41, 59);
     doc.text('CATATAN BERITA ACARA KEJADIAN PENTING:', 12, titleY);
 
-    // 2. Kotak Catatan (Starts 5.5mm below heading text baseline, stroke only without opaque fill)
+    // 2. Kotak Catatan (Starts 5mm below heading text baseline, stroke only without opaque fill)
     const boxTop = titleY + 5;
-    const boxHeight = 22;
+    const boxHeight = isLandscape ? 19 : 22;
+    const boxWidth = pageWidth - 24;
     doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.3);
-    doc.roundedRect(12, boxTop, 186, boxHeight, 1.5, 1.5, 'D');
+    doc.roundedRect(12, boxTop, boxWidth, boxHeight, 1.5, 1.5, 'D');
 
     // 3. Kalimat Keterangan di Dalam Kotak (Clearly inside the box, 6mm below boxTop)
     doc.setFont('helvetica', 'italic');
@@ -677,12 +753,12 @@ export function buildAttendanceAndBAP_PDFDoc(
     // Ruang catatan tulisan tangan (garis putus-putus)
     doc.setDrawColor(226, 232, 240);
     doc.setLineDashPattern([1.5, 1.5], 0);
-    doc.line(16, boxTop + 12, 192, boxTop + 12);
-    doc.line(16, boxTop + 17, 192, boxTop + 17);
+    doc.line(16, boxTop + 11.5, pageWidth - 18, boxTop + 11.5);
+    doc.line(16, boxTop + 16, pageWidth - 18, boxTop + 16);
     doc.setLineDashPattern([], 0);
 
     // 4. Lembar Pengesahan: KETUA PANITIA di KIRI, PETUGAS / PANITIA PIKET di KANAN
-    const sigY = boxTop + boxHeight + 9;
+    const sigY = boxTop + boxHeight + 8;
     const chairmanIdLabel = config.committeeChairmanIdType || 'NIP';
 
     // Tempat pengesahan BAP (manual atau fallback ke approvalCity / kabupaten)
@@ -695,9 +771,9 @@ export function buildAttendanceAndBAP_PDFDoc(
       : 'Sekolah';
 
     // Tanggal Lembar Pengesahan BAP:
-    // WAJIB disesuaikan secara dinamis dengan jadwal ujian sesi terkait:
-    // Misalnya ujian di tanggal 6 maka lembar pengesahan di tanggal 6,
-    // jika ujian di tanggal 7 maka tanggal lembar pengesahan 7, dan seterusnya.
+    // SELALU disesuaikan secara dinamis dengan tanggal jadwal ujian sesi terkait:
+    // Misalnya ujian di tanggal 7 maka lembar pengesahan di tanggal 7,
+    // ujian di tanggal 8 maka tanggal lembar pengesahan 8, dan seterusnya.
     let dateFormatted = formatFormalIndonesianDate(sess.dateStr);
 
     // Fallback jika sess.dateStr kosong: hitung dari config.startDate + sess.dayIndex
@@ -711,30 +787,28 @@ export function buildAttendanceAndBAP_PDFDoc(
       }
     }
 
-    // Jika pengguna secara spesifik mengaktifkan tanggal manual khusus BAP, gunakan override tsb
-    if (config.bapUseCustomDate && config.bapDate && config.bapDate.trim()) {
-      dateFormatted = formatFormalIndonesianDate(config.bapDate);
-    }
-
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(30, 41, 59);
 
-    // SISI KIRI: Ketua Panitia Ujian
-    doc.text('Mengetahui,', 25, sigY);
-    doc.text('Ketua Panitia Ujian,', 25, sigY + 4.5);
-    doc.setFont('helvetica', 'bold');
-    doc.text(config.committeeChairmanName || 'Ketua Panitia Ujian', 25, sigY + 22);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`${chairmanIdLabel}. ${config.committeeChairmanNip || '-'}`, 25, sigY + 26.5);
+    const leftSigX = isLandscape ? 32 : 25;
+    const rightSigX = isLandscape ? 195 : 135;
 
-    // SISI KANAN: Petugas / Panitia Piket
-    doc.text(`${bapCity}, ${dateFormatted}`, 135, sigY);
-    doc.text('Petugas / Panitia Piket,', 135, sigY + 4.5);
+    // SISI KIRI: Ketua Panitia Ujian
+    doc.text('Mengetahui,', leftSigX, sigY);
+    doc.text('Ketua Panitia Ujian,', leftSigX, sigY + 4.5);
     doc.setFont('helvetica', 'bold');
-    doc.text('( .................................................... )', 135, sigY + 22);
+    doc.text(config.committeeChairmanName || 'Ketua Panitia Ujian', leftSigX, sigY + 21);
     doc.setFont('helvetica', 'normal');
-    doc.text('NIP. ...............................................', 135, sigY + 26.5);
+    doc.text(`${chairmanIdLabel}. ${config.committeeChairmanNip || '-'}`, leftSigX, sigY + 25.5);
+
+    // SISI KANAN: Petugas / Panitia Piket (menggunakan NIPPPK)
+    doc.text(`${bapCity}, ${dateFormatted}`, rightSigX, sigY);
+    doc.text('Petugas / Panitia Piket,', rightSigX, sigY + 4.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text('( .................................................... )', rightSigX, sigY + 21);
+    doc.setFont('helvetica', 'normal');
+    doc.text('NIPPPK. ............................................', rightSigX, sigY + 25.5);
   });
 
   return doc;
@@ -742,10 +816,11 @@ export function buildAttendanceAndBAP_PDFDoc(
 
 export function generateAttendanceAndBAP_PDF(
   config: ExamTimeConfig,
-  slots: ExamScheduleSlot[]
+  slots: ExamScheduleSlot[],
+  orientation: PaperOrientation = 'portrait'
 ): void {
-  const doc = buildAttendanceAndBAP_PDFDoc(config, slots);
-  doc.save(`Daftar_Hadir_Pengawas_dan_BAP_${config.schoolName.replace(/\s+/g, '_')}.pdf`);
+  const doc = buildAttendanceAndBAP_PDFDoc(config, slots, orientation);
+  doc.save(`Daftar_Hadir_Pengawas_dan_BAP_${config.schoolName.replace(/\s+/g, '_')}_${orientation}.pdf`);
 }
 
 /**
@@ -1095,7 +1170,8 @@ export function buildExamCardsPDFDoc(
   config: ExamTimeConfig,
   students: Student[],
   slots: ExamScheduleSlot[],
-  filterClassId?: string
+  filterClassId?: string,
+  orientation: PaperOrientation = 'portrait'
 ): jsPDF {
   const targetStudents = filterClassId && filterClassId !== 'all'
     ? students.filter((s) => s.classId === filterClassId)
@@ -1105,25 +1181,27 @@ export function buildExamCardsPDFDoc(
     throw new Error('Tidak ada data siswa untuk dicetak kartu ujiannya.');
   }
 
+  const isLandscape = orientation === 'landscape';
   const doc = new jsPDF({
-    orientation: 'portrait',
+    orientation,
     unit: 'mm',
     format: 'a4',
   });
 
-  const cardsPerPage = 2;
-  const cardHeight = 135;
-  const cardWidth = 190;
-  const startX = 10;
+  // Portrait: 2 cards stacked vertically; Landscape: 1 card centered comfortably per page
+  const cardsPerPage = isLandscape ? 1 : 2;
+  const cardHeight = isLandscape ? 148 : 135;
+  const cardWidth = isLandscape ? 236 : 190;
+  const startX = isLandscape ? (297 - cardWidth) / 2 : 10;
 
   targetStudents.forEach((student, sIdx) => {
-    const cardPositionOnPage = sIdx % cardsPerPage; // 0 (top) or 1 (bottom)
+    const cardPositionOnPage = sIdx % cardsPerPage; // 0 (top/single) or 1 (bottom)
 
     if (sIdx > 0 && cardPositionOnPage === 0) {
-      doc.addPage();
+      doc.addPage('a4', orientation);
     }
 
-    const startY = cardPositionOnPage === 0 ? 10 : 152;
+    const startY = isLandscape ? 31 : (cardPositionOnPage === 0 ? 10 : 152);
 
     // Draw Outer Card Border with rounded corners
     doc.setDrawColor(79, 70, 229); // Indigo 600
@@ -1155,12 +1233,12 @@ export function buildExamCardsPDFDoc(
     doc.setFontSize(11);
     doc.setTextColor(15, 23, 42);
     doc.text(config.schoolName.toUpperCase(), cardCenterX, startY + 11, { align: 'center' });
-    
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(67, 56, 202);
     doc.text(`KARTU PESERTA ${config.examType.toUpperCase()}`, cardCenterX, startY + 16.5, { align: 'center' });
-    
+
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
     doc.setTextColor(100, 116, 139);
@@ -1178,7 +1256,7 @@ export function buildExamCardsPDFDoc(
     // ==========================================
     // 1. Photo Box (Left Side)
     // ==========================================
-    const photoX = startX + 10;
+    const photoX = startX + (isLandscape ? 14 : 10);
     const photoY = startY + 34;
     const photoW = 28;
     const photoH = 38;
@@ -1197,9 +1275,9 @@ export function buildExamCardsPDFDoc(
     // ==========================================
     // 2. Student Identity (Middle Box)
     // ==========================================
-    const infoX = startX + 46;
+    const infoX = startX + (isLandscape ? 52 : 46);
     const infoY = startY + 36;
-    
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(71, 85, 105);
@@ -1229,9 +1307,9 @@ export function buildExamCardsPDFDoc(
     // ==========================================
     // 3. Exam Room & Seat Info (Right Highlight Box)
     // ==========================================
-    const roomBoxX = startX + 120;
+    const roomBoxX = startX + (isLandscape ? 160 : 120);
     const roomBoxY = startY + 34;
-    const roomBoxW = 60;
+    const roomBoxW = isLandscape ? 64 : 60;
     const roomBoxH = 38;
 
     doc.setFillColor(238, 242, 255); // Indigo 50
@@ -1257,7 +1335,7 @@ export function buildExamCardsPDFDoc(
     // Seat Number Pill
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(165, 180, 252);
-    doc.roundedRect(roomBoxX + 15, roomBoxY + 25.5, 30, 9, 1.5, 1.5, 'FD');
+    doc.roundedRect(roomBoxX + (roomBoxW - 30) / 2, roomBoxY + 25.5, 30, 9, 1.5, 1.5, 'FD');
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
@@ -1267,13 +1345,13 @@ export function buildExamCardsPDFDoc(
     // ==========================================
     // 4. Instructions & Signatures Section (Bottom)
     // ==========================================
-    const bottomY = startY + 82;
+    const bottomY = startY + (isLandscape ? 88 : 82);
     doc.setDrawColor(226, 232, 240);
     doc.setLineWidth(0.3);
     doc.line(startX + 6, bottomY, startX + cardWidth - 6, bottomY);
 
     // Left: Tata Tertib Ringkas
-    const notesX = startX + 10;
+    const notesX = startX + (isLandscape ? 14 : 10);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor(51, 65, 85);
@@ -1288,7 +1366,7 @@ export function buildExamCardsPDFDoc(
     doc.text('4. Dilarang membawa HP/alat komunikasi ke dalam ruang ujian.', notesX, bottomY + 25.5);
 
     // Right: Signature Area
-    const sigX = startX + 130;
+    const sigX = startX + (isLandscape ? 162 : 130);
     const headmasterIdLabel = config.headmasterIdType || 'NIP';
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
@@ -1301,14 +1379,14 @@ export function buildExamCardsPDFDoc(
     doc.setFontSize(8.5);
     doc.setTextColor(15, 23, 42);
     doc.text(config.headmasterName, sigX, bottomY + 34);
-    
+
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(71, 85, 105);
     doc.text(`${headmasterIdLabel}. ${config.headmasterNip || '-'}`, sigX, bottomY + 38.5);
 
-    // Perforated Separator Line between Top and Bottom card
-    if (cardPositionOnPage === 0) {
+    // Perforated Separator Line between Top and Bottom card (Portrait mode only)
+    if (!isLandscape && cardPositionOnPage === 0) {
       doc.setDrawColor(203, 213, 225);
       doc.setLineDashPattern([2, 2], 0);
       doc.setLineWidth(0.3);
@@ -1328,10 +1406,11 @@ export function generateExamCardsPDF(
   config: ExamTimeConfig,
   students: Student[],
   slots: ExamScheduleSlot[],
-  filterClassId?: string
+  filterClassId?: string,
+  orientation: PaperOrientation = 'portrait'
 ): void {
-  const doc = buildExamCardsPDFDoc(config, students, slots, filterClassId);
-  doc.save(`Kartu_Ujian_Siswa_${config.schoolName.replace(/\s+/g, '_')}_${filterClassId || 'Semua_Kelas'}.pdf`);
+  const doc = buildExamCardsPDFDoc(config, students, slots, filterClassId, orientation);
+  doc.save(`Kartu_Ujian_Siswa_${config.schoolName.replace(/\s+/g, '_')}_${filterClassId || 'Semua_Kelas'}_${orientation}.pdf`);
 }
 
 /**
@@ -1340,9 +1419,10 @@ export function generateExamCardsPDF(
 export function generateSingleStudentCardPDF(
   config: ExamTimeConfig,
   student: Student,
-  slots: ExamScheduleSlot[]
+  slots: ExamScheduleSlot[],
+  orientation: PaperOrientation = 'portrait'
 ): void {
-  generateExamCardsPDF(config, [student], slots);
+  generateExamCardsPDF(config, [student], slots, undefined, orientation);
 }
 
 /**
@@ -1491,103 +1571,160 @@ export function exportStudentsToXLSX(students: Student[], schoolName: string): v
 }
 
 /**
+ * Build Daftar Hadir Peserta Ujian & Denah Duduk per Ruangan PDF Document
+ */
+export function buildRoomAttendancePDFDoc(
+  config: ExamTimeConfig,
+  students: Student[],
+  roomName?: string,
+  orientation: PaperOrientation = 'portrait'
+): jsPDF {
+  const isLandscape = orientation === 'landscape';
+  const pageWidth = isLandscape ? 297 : 210;
+  const pageHeight = isLandscape ? 210 : 297;
+
+  const targetRoomNames = roomName
+    ? [roomName]
+    : Array.from(new Set(students.map((s) => s.roomName || 'Ruang 01'))).sort((a, b) =>
+        a.localeCompare(b, undefined, { numeric: true })
+      );
+
+  if (targetRoomNames.length === 0) {
+    throw new Error('Tidak ada ruangan/siswa untuk dibuat daftar hadirnya.');
+  }
+
+  const doc = new jsPDF({
+    orientation,
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  targetRoomNames.forEach((rmName, rIdx) => {
+    const roomStudents = students
+      .filter((s) => (s.roomName || 'Ruang 01') === rmName)
+      .sort((a, b) => a.seatNumber - b.seatNumber);
+
+    if (roomStudents.length === 0) {
+      if (targetRoomNames.length === 1) {
+        throw new Error(`Tidak ada peserta ujian di ${rmName}`);
+      }
+      return;
+    }
+
+    if (rIdx > 0) doc.addPage('a4', orientation);
+
+    // KOP SURAT
+    const startTableY = drawOfficialLetterhead(doc, config, pageWidth, {
+      documentTitle: `DAFTAR HADIR & DENAH PESERTA UJIAN`,
+      documentSubtitle: `Tahun Ajaran ${config.academicYear} • Semester ${config.semester} • ${config.examType}`,
+      compact: true,
+    });
+
+    // Sub Header Details
+    const subHeaderY = startTableY + 3;
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(30, 41, 59);
+    doc.text(`RUANG UJIAN: ${rmName.toUpperCase()}`, 15, subHeaderY);
+    doc.setFont('helvetica', 'normal');
+    doc.text(
+      `Total Peserta: ${roomStudents.length} Siswa (L: ${roomStudents.filter((s) => s.gender === 'L').length}, P: ${roomStudents.filter((s) => s.gender === 'P').length})`,
+      pageWidth - 15,
+      subHeaderY,
+      { align: 'right' }
+    );
+
+    const tableRows = roomStudents.map((s) => [
+      s.seatNumber,
+      s.name,
+      s.nisn || '-',
+      s.gender === 'P' ? 'P' : 'L',
+      s.className,
+      s.seatNumber % 2 === 1 ? `${s.seatNumber}. ................` : '',
+      s.seatNumber % 2 === 0 ? `${s.seatNumber}. ................` : '',
+    ]);
+
+    autoTable(doc, {
+      startY: subHeaderY + 4,
+      margin: { left: 14, right: 14 },
+      head: [[
+        'No. Meja',
+        'Nama Lengkap Siswa',
+        'NISN',
+        'L/P',
+        'Kelas',
+        'Tanda Tangan (Ganjil)',
+        'Tanda Tangan (Genap)',
+      ]],
+      body: tableRows,
+      theme: 'grid',
+      styles: {
+        fontSize: 8.5,
+        cellPadding: isLandscape ? 2 : 2,
+        valign: 'middle',
+      },
+      headStyles: {
+        fillColor: [49, 46, 129], // Indigo 900
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        halign: 'center',
+      },
+      columnStyles: isLandscape
+        ? {
+            0: { cellWidth: 20, halign: 'center' },
+            1: { cellWidth: 85 },
+            2: { cellWidth: 36, halign: 'center' },
+            3: { cellWidth: 16, halign: 'center' },
+            4: { cellWidth: 28, halign: 'center' },
+            5: { cellWidth: 42 },
+            6: { cellWidth: 42 },
+          }
+        : {
+            0: { cellWidth: 16, halign: 'center' },
+            1: { cellWidth: 60 },
+            2: { cellWidth: 26, halign: 'center' },
+            3: { cellWidth: 12, halign: 'center' },
+            4: { cellWidth: 20, halign: 'center' },
+            5: { cellWidth: 24 },
+            6: { cellWidth: 24 },
+          },
+    });
+
+    // @ts-expect-error jspdf-autotable adds lastAutoTable to doc
+    let finalY = (doc.lastAutoTable?.finalY || 180) + 10;
+    if (finalY + 30 > pageHeight - 10) {
+      doc.addPage('a4', orientation);
+      finalY = 22;
+    }
+
+    const leftSigX = isLandscape ? 40 : 30;
+    const rightSigX = isLandscape ? 200 : 130;
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Pengawas 1,`, leftSigX, finalY);
+    doc.text(`(....................................................)`, leftSigX, finalY + 20);
+    doc.text(`NIP. `, leftSigX, finalY + 25);
+
+    doc.text(`Pengawas 2,`, rightSigX, finalY);
+    doc.text(`(....................................................)`, rightSigX, finalY + 20);
+    doc.text(`NIP. `, rightSigX, finalY + 25);
+  });
+
+  return doc;
+}
+
+/**
  * Generate Daftar Hadir Peserta Ujian & Denah Duduk per Ruangan PDF
  */
 export function generateRoomAttendancePDF(
   config: ExamTimeConfig,
   students: Student[],
-  roomName: string
+  roomName?: string,
+  orientation: PaperOrientation = 'portrait'
 ): void {
-  const roomStudents = students
-    .filter((s) => s.roomName === roomName)
-    .sort((a, b) => a.seatNumber - b.seatNumber);
-
-  if (roomStudents.length === 0) {
-    throw new Error(`Tidak ada peserta ujian di ${roomName}`);
-  }
-
-  const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-  });
-
-  // KOP SURAT
-  const startTableY = drawOfficialLetterhead(doc, config, 210, {
-    documentTitle: `DAFTAR HADIR & DENAH PESERTA UJIAN`,
-    documentSubtitle: `Tahun Ajaran ${config.academicYear} • Semester ${config.semester} • ${config.examType}`,
-    compact: true,
-  });
-
-  // Sub Header Details
-  const subHeaderY = startTableY + 3;
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(30, 41, 59);
-  doc.text(`RUANG UJIAN: ${roomName.toUpperCase()}`, 15, subHeaderY);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Total Peserta: ${roomStudents.length} Siswa (L: ${roomStudents.filter(s => s.gender === 'L').length}, P: ${roomStudents.filter(s => s.gender === 'P').length})`, 195, subHeaderY, { align: 'right' });
-
-  const tableRows = roomStudents.map((s) => [
-    s.seatNumber,
-    s.name,
-    s.nisn || '-',
-    s.gender === 'P' ? 'P' : 'L',
-    s.className,
-    s.seatNumber % 2 === 1 ? `${s.seatNumber}. ................` : '',
-    s.seatNumber % 2 === 0 ? `${s.seatNumber}. ................` : '',
-  ]);
-
-  autoTable(doc, {
-    startY: subHeaderY + 4,
-    head: [[
-      'No. Meja',
-      'Nama Lengkap Siswa',
-      'NISN',
-      'L/P',
-      'Kelas',
-      'Tanda Tangan (Ganjil)',
-      'Tanda Tangan (Genap)',
-    ]],
-    body: tableRows,
-    theme: 'grid',
-    styles: {
-      fontSize: 8.5,
-      cellPadding: 2,
-      valign: 'middle',
-    },
-    headStyles: {
-      fillColor: [49, 46, 129], // Indigo 900
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      halign: 'center',
-    },
-    columnStyles: {
-      0: { cellWidth: 16, halign: 'center' },
-      1: { cellWidth: 60 },
-      2: { cellWidth: 26, halign: 'center' },
-      3: { cellWidth: 12, halign: 'center' },
-      4: { cellWidth: 20, halign: 'center' },
-      5: { cellWidth: 24 },
-      6: { cellWidth: 24 },
-    },
-  });
-
-  // @ts-expect-error jspdf-autotable adds lastAutoTable to doc
-  const finalY = (doc.lastAutoTable?.finalY || 200) + 10;
-  if (finalY < 240) {
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Pengawas Ruang 1,`, 30, finalY);
-    doc.text(`(....................................................)`, 30, finalY + 20);
-    doc.text(`NIP. `, 30, finalY + 25);
-
-    doc.text(`Pengawas Ruang 2,`, 130, finalY);
-    doc.text(`(....................................................)`, 130, finalY + 20);
-    doc.text(`NIP. `, 130, finalY + 25);
-  }
-
-  doc.save(`Daftar_Hadir_${roomName.replace(/\s+/g, '_')}_${config.schoolName.replace(/\s+/g, '_')}.pdf`);
+  const doc = buildRoomAttendancePDFDoc(config, students, roomName, orientation);
+  const safeRoom = roomName ? roomName.replace(/\s+/g, '_') : 'Semua_Ruang';
+  doc.save(`Daftar_Hadir_${safeRoom}_${config.schoolName.replace(/\s+/g, '_')}_${orientation}.pdf`);
 }
 
 

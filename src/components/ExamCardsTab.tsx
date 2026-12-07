@@ -23,7 +23,9 @@ import {
   HelpCircle,
   BarChart2,
   Shuffle,
+  Eye,
 } from 'lucide-react';
+import type { jsPDF } from 'jspdf';
 import confetti from 'canvas-confetti';
 import {
   ExamTimeConfig,
@@ -38,8 +40,12 @@ import {
   generateExamCardsPDF,
   generateSingleStudentCardPDF,
   generateRoomAttendancePDF,
+  buildExamCardsPDFDoc,
+  buildRoomAttendancePDFDoc,
+  PaperOrientation,
 } from '../services/exportService';
 import { allocateStudentsToRooms } from '../services/scheduleAlgorithm';
+import { DocumentReviewModal } from './DocumentReviewModal';
 
 interface ExamCardsTabProps {
   config: ExamTimeConfig;
@@ -63,9 +69,29 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
   const [selectedRoomName, setSelectedRoomName] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [paperOrientation, setPaperOrientation] = useState<PaperOrientation>('portrait');
   const [previewStudentId, setPreviewStudentId] = useState<string | null>(
     students.length > 0 ? students[0].id : null
   );
+  const [reviewState, setReviewState] = useState<{
+    isOpen: boolean;
+    mode: 'cards' | 'attendance';
+    filterClassId?: string;
+    roomName?: string;
+    orientation: PaperOrientation;
+    title: string;
+    subtitle: string;
+    doc: jsPDF | null;
+    fileName: string;
+  }>({
+    isOpen: false,
+    mode: 'cards',
+    orientation: 'portrait',
+    title: '',
+    subtitle: '',
+    doc: null,
+    fileName: '',
+  });
 
   // Generator Modal State
   const [isGeneratorModalOpen, setIsGeneratorModalOpen] = useState<boolean>(false);
@@ -122,6 +148,58 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
     confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
   };
 
+  const openCardsReview = (
+    ori: PaperOrientation = paperOrientation,
+    filterClassId?: string
+  ) => {
+    if (students.length === 0) {
+      alert('Data siswa belum tersedia.');
+      return;
+    }
+    try {
+      const doc = buildExamCardsPDFDoc(config, students, slots, filterClassId, ori);
+      const layoutLabel = ori === 'landscape' ? '1 Kartu / Lembar A4 Lanskap' : '2 Kartu / Lembar A4 Potret';
+      setReviewState({
+        isOpen: true,
+        mode: 'cards',
+        filterClassId,
+        orientation: ori,
+        title: 'Pratinjau Kartu Peserta Ujian Siswa',
+        subtitle: `Format ${layoutLabel} - ${config.schoolName}`,
+        doc,
+        fileName: `Kartu_Ujian_Siswa_${config.schoolName.replace(/\s+/g, '_')}_${filterClassId || 'Semua_Kelas'}_${ori}.pdf`,
+      });
+    } catch (err: any) {
+      alert('Gagal menyiapkan pratinjau kartu ujian: ' + err.message);
+    }
+  };
+
+  const openAttendanceReview = (
+    ori: PaperOrientation = paperOrientation,
+    roomName?: string
+  ) => {
+    if (students.length === 0) {
+      alert('Data siswa belum tersedia.');
+      return;
+    }
+    try {
+      const doc = buildRoomAttendancePDFDoc(config, students, roomName, ori);
+      const oriLabel = ori === 'landscape' ? 'Lanskap' : 'Potret';
+      setReviewState({
+        isOpen: true,
+        mode: 'attendance',
+        roomName,
+        orientation: ori,
+        title: 'Pratinjau Daftar Hadir & Denah Ruang Ujian',
+        subtitle: `${roomName || 'Semua Ruang'} • Format A4 ${oriLabel}`,
+        doc,
+        fileName: `Daftar_Hadir_Denah_${roomName || 'Semua_Ruang'}_${config.schoolName.replace(/\s+/g, '_')}_${ori}.pdf`,
+      });
+    } catch (err: any) {
+      alert('Gagal menyiapkan pratinjau daftar hadir ruang: ' + err.message);
+    }
+  };
+
   const handleDownloadAllCards = () => {
     if (students.length === 0) {
       alert('Data siswa belum tersedia.');
@@ -129,7 +207,7 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
     }
     setIsExporting(true);
     try {
-      generateExamCardsPDF(config, students, slots);
+      generateExamCardsPDF(config, students, slots, undefined, paperOrientation);
       confetti({ particleCount: 60, spread: 70 });
     } catch (err: any) {
       alert('Gagal mengunduh kartu ujian: ' + err.message);
@@ -143,7 +221,7 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
     if (!targetClass) return;
     setIsExporting(true);
     try {
-      generateExamCardsPDF(config, students, slots, classId);
+      generateExamCardsPDF(config, students, slots, classId, paperOrientation);
       confetti({ particleCount: 50, spread: 60 });
     } catch (err: any) {
       alert('Gagal mengunduh kartu kelas: ' + err.message);
@@ -155,7 +233,7 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
   const handleDownloadSingleCard = (student: Student) => {
     setIsExporting(true);
     try {
-      generateSingleStudentCardPDF(config, student, slots);
+      generateSingleStudentCardPDF(config, student, slots, paperOrientation);
       confetti({ particleCount: 30, spread: 50 });
     } catch (err: any) {
       alert('Gagal mengunduh kartu siswa: ' + err.message);
@@ -171,7 +249,7 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
     }
     setIsExporting(true);
     try {
-      generateRoomAttendancePDF(config, students, roomName);
+      generateRoomAttendancePDF(config, students, roomName, paperOrientation);
       confetti({ particleCount: 50, spread: 60 });
     } catch (err: any) {
       alert('Gagal mengunduh daftar hadir & denah ruang: ' + err.message);
@@ -181,7 +259,7 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
   };
 
   const handlePrintCard = () => {
-    window.print();
+    openCardsReview(paperOrientation, selectedClassId !== 'all' ? selectedClassId : undefined);
   };
 
   // Gender counts in current dataset
@@ -206,7 +284,37 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0 flex-wrap">
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            {/* Orientation Selector: Potret / Lanskap */}
+            <div
+              className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700"
+              role="group"
+              aria-label="Orientasi Cetak Kertas"
+            >
+              <button
+                type="button"
+                onClick={() => setPaperOrientation('portrait')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  paperOrientation === 'portrait'
+                    ? 'bg-indigo-500 text-white shadow-xs'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Potret
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaperOrientation('landscape')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  paperOrientation === 'landscape'
+                    ? 'bg-indigo-500 text-white shadow-xs'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Lanskap
+              </button>
+            </div>
+
             {/* Prominent Smart Generator Button */}
             <button
               type="button"
@@ -229,9 +337,9 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
 
             <button
               type="button"
-              onClick={() => handlePrintRoomAttendance()}
+              onClick={() => openAttendanceReview(paperOrientation)}
               disabled={isExporting || students.length === 0}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer border border-slate-700"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer border border-slate-700 disabled:opacity-50"
             >
               <FileText className="w-4 h-4 text-amber-300" />
               <span>Daftar Hadir & Denah Ruang</span>
@@ -239,11 +347,13 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
 
             <button
               id="print-exam-cards-btn"
+              type="button"
               onClick={handlePrintCard}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer border border-slate-700"
+              disabled={students.length === 0}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer border border-slate-700 disabled:opacity-50"
             >
-              <Printer className="w-4 h-4" />
-              <span>Cetak Kartu</span>
+              <Eye className="w-4 h-4 text-indigo-300" />
+              <span>Review & Cetak Kartu</span>
             </button>
           </div>
         </div>
@@ -267,8 +377,10 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
             </span>
           </div>
           <div className="bg-indigo-950/70 p-3 rounded-xl border border-indigo-800/80">
-            <span className="text-indigo-300 block">Format Tata Letak</span>
-            <span className="text-base font-bold text-emerald-400 mt-0.5">2 Kartu / Lembar A4</span>
+            <span className="text-indigo-300 block">Format Tata Letak ({paperOrientation === 'landscape' ? 'Lanskap' : 'Potret'})</span>
+            <span className="text-base font-bold text-emerald-400 mt-0.5">
+              {paperOrientation === 'landscape' ? '1 Kartu / Lembar A4 Lanskap' : '2 Kartu / Lembar A4 Potret'}
+            </span>
           </div>
         </div>
       </div>
@@ -1001,6 +1113,26 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* Interactive Review Modal with Live Potret / Lanskap Orientation Toggle */}
+      <DocumentReviewModal
+        isOpen={reviewState.isOpen}
+        onClose={() => setReviewState((prev) => ({ ...prev, isOpen: false }))}
+        title={reviewState.title}
+        subtitle={reviewState.subtitle}
+        doc={reviewState.doc}
+        fileName={reviewState.fileName}
+        orientation={reviewState.orientation}
+        onChangeOrientation={(ori) => {
+          setPaperOrientation(ori);
+          if (reviewState.mode === 'cards') {
+            openCardsReview(ori, reviewState.filterClassId);
+          } else {
+            openAttendanceReview(ori, reviewState.roomName);
+          }
+        }}
+        onDownloaded={() => confetti({ particleCount: 50, spread: 60 })}
+      />
     </div>
   );
 };

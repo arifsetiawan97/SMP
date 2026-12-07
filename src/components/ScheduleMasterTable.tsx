@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import type { jsPDF } from 'jspdf';
 import { ExamScheduleSlot, Teacher, Subject, ClassRoom, ExamRoom, ExamTimeConfig } from '../types';
-import { buildMasterSchedulePDFDoc } from '../services/exportService';
+import { buildMasterSchedulePDFDoc, PaperOrientation } from '../services/exportService';
 import { DocumentReviewModal } from './DocumentReviewModal';
 
 interface ScheduleMasterTableProps {
@@ -68,6 +68,18 @@ export const ScheduleMasterTable: React.FC<ScheduleMasterTableProps> = ({
   const [bulkDeleteTarget, setBulkDeleteTarget] = useState<{ mode: 'selected' | 'all'; count: number } | null>(null);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const [reviewPdfDoc, setReviewPdfDoc] = useState<jsPDF | null>(null);
+  const [reviewOrientation, setReviewOrientation] = useState<PaperOrientation>('landscape');
+
+  const openMasterReview = (ori: PaperOrientation = reviewOrientation) => {
+    try {
+      const doc = buildMasterSchedulePDFDoc(config, slots, teachers, ori);
+      setReviewOrientation(ori);
+      setReviewPdfDoc(doc);
+      setIsReviewOpen(true);
+    } catch (err: any) {
+      alert('Gagal membuat pratinjau dokumen: ' + err.message);
+    }
+  };
 
   // Dropdown open states
   const [isDayDropdownOpen, setIsDayDropdownOpen] = useState(false);
@@ -323,18 +335,10 @@ export const ScheduleMasterTable: React.FC<ScheduleMasterTableProps> = ({
             <button
               id="btn-preview-master-schedule"
               type="button"
-              onClick={() => {
-                try {
-                  const doc = buildMasterSchedulePDFDoc(config, slots, teachers);
-                  setReviewPdfDoc(doc);
-                  setIsReviewOpen(true);
-                } catch (err: any) {
-                  alert('Gagal membuat pratinjau dokumen: ' + err.message);
-                }
-              }}
+              onClick={() => openMasterReview(reviewOrientation)}
               disabled={slots.length === 0}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-40"
-              title="Pratinjau sebelum cetak atau unduh Jadwal Master"
+              title="Pratinjau sebelum cetak atau unduh Jadwal Master (Potret / Lanskap)"
             >
               <Eye className="w-3.5 h-3.5 text-indigo-200" />
               <span>Review & Cetak Jadwal</span>
@@ -1385,9 +1389,11 @@ export const ScheduleMasterTable: React.FC<ScheduleMasterTableProps> = ({
         isOpen={isReviewOpen}
         onClose={() => setIsReviewOpen(false)}
         title="Pratinjau Jadwal Master & Pembagian Pengawas"
-        subtitle={`Format Resmi Landscape A4 - ${config.schoolName}`}
+        subtitle={`Format Resmi ${reviewOrientation === 'landscape' ? 'Lanskap' : 'Potret'} A4 - ${config.schoolName}`}
         doc={reviewPdfDoc}
-        fileName={`Jadwal_Master_Ujian_${config.schoolName.replace(/\s+/g, '_')}.pdf`}
+        fileName={`Jadwal_Master_Ujian_${config.schoolName.replace(/\s+/g, '_')}_${reviewOrientation}.pdf`}
+        orientation={reviewOrientation}
+        onChangeOrientation={(ori) => openMasterReview(ori)}
       />
     </div>
   );

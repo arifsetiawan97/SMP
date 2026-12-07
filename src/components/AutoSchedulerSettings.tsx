@@ -1243,12 +1243,12 @@ export const AutoSchedulerSettings: React.FC<AutoSchedulerSettingsProps> = ({
                           {config.bapCity || config.approvalCity || 'Sleman'}, [Sesuai Tanggal Ujian Tiap Sesi]
                         </p>
                         <p className="text-[10px] text-emerald-700 font-medium">
-                          (Contoh: 6 Juni 2026, 7 Juni 2026, 8 Juni 2026, dst)
+                          (Contoh: Ujian tgl 7 &rarr; 7 Juni 2026, dst)
                         </p>
                         <p className="font-semibold text-slate-800 text-[11px] mt-1">Petugas / Panitia Piket</p>
                         <div className="my-2 text-slate-300 italic text-[10px]">[Tanda Tangan]</div>
                         <p className="font-bold text-slate-900 underline text-xs">( .................................................... )</p>
-                        <p className="text-[10px] text-slate-500 font-mono mt-0.5">NIP. ...............................................</p>
+                        <p className="text-[10px] text-slate-500 font-mono mt-0.5">NIPPPK. ...............................................</p>
                       </div>
                     </div>
                   </div>
