@@ -678,14 +678,15 @@ export function buildAttendanceAndBAP_PDFDoc(
 
     if (hasTwoInvigilators) {
       // 2 Pengawas per Ruang: Pengawas 1, TTD 1, Pengawas 2, TTD 2 (TANPA KELAS)
+      const sigDots = isLandscape ? '..............................' : '...................';
       const rows = sessionSlots.map((s, sIdx) => [
         sIdx + 1,
         s.roomName,
         s.subjectName,
         s.invigilator1Name || '-',
-        `${sIdx + 1}. ................`,
+        `${sIdx + 1}. ${sigDots}`,
         s.invigilator2Name || '-',
-        `${sIdx + 1}. ................`,
+        `${sIdx + 1}. ${sigDots}`,
       ]);
 
       autoTable(doc, {
@@ -693,10 +694,11 @@ export function buildAttendanceAndBAP_PDFDoc(
         head: [['No', 'Ruang Ujian', 'Mata Pelajaran', 'Nama Pengawas 1', 'Tanda Tangan 1', 'Nama Pengawas 2', 'Tanda Tangan 2']],
         body: rows,
         theme: 'grid',
-        margin: { left: 12, right: 12 },
+        margin: { left: 10, right: 10 },
         styles: {
-          fontSize: isLandscape ? 8.5 : 8,
-          cellPadding: isLandscape ? 2.4 : 2.2,
+          fontSize: isLandscape ? 8.5 : 7.8,
+          cellPadding: { top: 2.5, bottom: 2.5, left: 2, right: 2 },
+          minCellHeight: isLandscape ? 14 : 13,
           valign: 'middle',
           textColor: [15, 23, 42],
         },
@@ -705,36 +707,39 @@ export function buildAttendanceAndBAP_PDFDoc(
           textColor: [255, 255, 255],
           fontStyle: 'bold',
           halign: 'center',
-          fontSize: isLandscape ? 8.5 : 8,
+          valign: 'middle',
+          minCellHeight: 8,
+          fontSize: isLandscape ? 8.5 : 7.8,
         },
         columnStyles: isLandscape
           ? {
-              0: { cellWidth: 10, halign: 'center' },
-              1: { cellWidth: 30, halign: 'center', fontStyle: 'bold' },
-              2: { cellWidth: 59 },
-              3: { cellWidth: 52 },
-              4: { cellWidth: 35, halign: 'left' },
-              5: { cellWidth: 52 },
-              6: { cellWidth: 35, halign: 'left' },
+              0: { cellWidth: 9, halign: 'center' },
+              1: { cellWidth: 23, halign: 'center', fontStyle: 'bold' },
+              2: { cellWidth: 49 },
+              3: { cellWidth: 48 },
+              4: { cellWidth: 50, halign: 'left', valign: 'bottom', fontSize: 7.5 },
+              5: { cellWidth: 48 },
+              6: { cellWidth: 50, halign: 'left', valign: 'bottom', fontSize: 7.5 },
             }
           : {
-              0: { cellWidth: 8, halign: 'center' },
-              1: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
-              2: { cellWidth: 39 },
-              3: { cellWidth: 35 },
-              4: { cellWidth: 22, halign: 'left' },
-              5: { cellWidth: 35 },
-              6: { cellWidth: 22, halign: 'left' },
+              0: { cellWidth: 7, halign: 'center' },
+              1: { cellWidth: 18, halign: 'center', fontStyle: 'bold' },
+              2: { cellWidth: 31 },
+              3: { cellWidth: 33 },
+              4: { cellWidth: 34, halign: 'left', valign: 'bottom', fontSize: 7.2 },
+              5: { cellWidth: 33 },
+              6: { cellWidth: 34, halign: 'left', valign: 'bottom', fontSize: 7.2 },
             },
       });
     } else {
       // 1 Pengawas per Ruang: Nama Pengawas Ruang, Tanda Tangan (TANPA KELAS)
+      const sigDots = isLandscape ? '......................................................' : '....................................';
       const rows = sessionSlots.map((s, sIdx) => [
         sIdx + 1,
         s.roomName,
         s.subjectName,
         s.invigilator1Name || '-',
-        `${sIdx + 1}. ......................................`,
+        `${sIdx + 1}. ${sigDots}`,
       ]);
 
       autoTable(doc, {
@@ -742,10 +747,11 @@ export function buildAttendanceAndBAP_PDFDoc(
         head: [['No', 'Ruang Ujian', 'Mata Pelajaran', 'Nama Pengawas Ruang', 'Tanda Tangan']],
         body: rows,
         theme: 'grid',
-        margin: { left: 12, right: 12 },
+        margin: { left: 10, right: 10 },
         styles: {
           fontSize: 8.5,
-          cellPadding: 2.8,
+          cellPadding: { top: 2.5, bottom: 2.5, left: 2.2, right: 2.2 },
+          minCellHeight: isLandscape ? 14 : 13,
           valign: 'middle',
           textColor: [15, 23, 42],
         },
@@ -754,22 +760,24 @@ export function buildAttendanceAndBAP_PDFDoc(
           textColor: [255, 255, 255],
           fontStyle: 'bold',
           halign: 'center',
+          valign: 'middle',
+          minCellHeight: 8,
           fontSize: 8.5,
         },
         columnStyles: isLandscape
           ? {
-              0: { cellWidth: 12, halign: 'center' },
-              1: { cellWidth: 40, halign: 'center', fontStyle: 'bold' },
-              2: { cellWidth: 75 },
-              3: { cellWidth: 80 },
-              4: { cellWidth: 66, halign: 'left' },
+              0: { cellWidth: 10, halign: 'center' },
+              1: { cellWidth: 32, halign: 'center', fontStyle: 'bold' },
+              2: { cellWidth: 69 },
+              3: { cellWidth: 76 },
+              4: { cellWidth: 90, halign: 'left', valign: 'bottom', fontSize: 8 },
             }
           : {
-              0: { cellWidth: 10, halign: 'center' },
-              1: { cellWidth: 28, halign: 'center', fontStyle: 'bold' },
-              2: { cellWidth: 48 },
+              0: { cellWidth: 9, halign: 'center' },
+              1: { cellWidth: 25, halign: 'center', fontStyle: 'bold' },
+              2: { cellWidth: 46 },
               3: { cellWidth: 52 },
-              4: { cellWidth: 42, halign: 'left' },
+              4: { cellWidth: 58, halign: 'left', valign: 'bottom', fontSize: 7.8 },
             },
       });
     }
@@ -789,15 +797,15 @@ export function buildAttendanceAndBAP_PDFDoc(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(30, 41, 59);
-    doc.text('CATATAN BERITA ACARA KEJADIAN PENTING:', 12, titleY);
+    doc.text('CATATAN BERITA ACARA KEJADIAN PENTING:', 10, titleY);
 
     // 2. Kotak Catatan (Starts 5mm below heading text baseline, stroke only without opaque fill)
     const boxTop = titleY + 5;
     const boxHeight = isLandscape ? 19 : 22;
-    const boxWidth = pageWidth - 24;
+    const boxWidth = pageWidth - 20;
     doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.3);
-    doc.roundedRect(12, boxTop, boxWidth, boxHeight, 1.5, 1.5, 'D');
+    doc.roundedRect(10, boxTop, boxWidth, boxHeight, 1.5, 1.5, 'D');
 
     // 3. Kalimat Keterangan di Dalam Kotak (Clearly inside the box, 6mm below boxTop)
     doc.setFont('helvetica', 'italic');
@@ -805,15 +813,15 @@ export function buildAttendanceAndBAP_PDFDoc(
     doc.setTextColor(100, 116, 139);
     doc.text(
       '(Catatan khusus bila ada lembar soal/LJK rusak atau kurang, siswa izin/sakit, pergantian pengawas, dll.)',
-      16,
+      14,
       boxTop + 6
     );
 
     // Ruang catatan tulisan tangan (garis putus-putus)
     doc.setDrawColor(226, 232, 240);
     doc.setLineDashPattern([1.5, 1.5], 0);
-    doc.line(16, boxTop + 11.5, pageWidth - 18, boxTop + 11.5);
-    doc.line(16, boxTop + 16, pageWidth - 18, boxTop + 16);
+    doc.line(14, boxTop + 11.5, pageWidth - 14, boxTop + 11.5);
+    doc.line(14, boxTop + 16, pageWidth - 14, boxTop + 16);
     doc.setLineDashPattern([], 0);
 
     // 4. Lembar Pengesahan: KETUA PANITIA di KIRI, PETUGAS / PANITIA PIKET di KANAN
@@ -1712,19 +1720,20 @@ export function buildRoomAttendancePDFDoc(
       { align: 'right' }
     );
 
+    const stuSigDots = isLandscape ? '..............................' : '....................';
     const tableRows = roomStudents.map((s) => [
       s.seatNumber,
       s.name,
       s.nisn || '-',
       s.gender === 'P' ? 'P' : 'L',
       s.className,
-      s.seatNumber % 2 === 1 ? `${s.seatNumber}. ................` : '',
-      s.seatNumber % 2 === 0 ? `${s.seatNumber}. ................` : '',
+      s.seatNumber % 2 === 1 ? `${s.seatNumber}. ${stuSigDots}` : '',
+      s.seatNumber % 2 === 0 ? `${s.seatNumber}. ${stuSigDots}` : '',
     ]);
 
     autoTable(doc, {
       startY: subHeaderY + 4,
-      margin: { left: 14, right: 14 },
+      margin: { left: 10, right: 10 },
       head: [[
         'No. Meja',
         'Nama Lengkap Siswa',
@@ -1737,8 +1746,9 @@ export function buildRoomAttendancePDFDoc(
       body: tableRows,
       theme: 'grid',
       styles: {
-        fontSize: 8.5,
-        cellPadding: isLandscape ? 2 : 2,
+        fontSize: 8.2,
+        cellPadding: { top: 2, bottom: 2, left: 2, right: 2 },
+        minCellHeight: 9.5,
         valign: 'middle',
       },
       headStyles: {
@@ -1746,25 +1756,27 @@ export function buildRoomAttendancePDFDoc(
         textColor: [255, 255, 255],
         fontStyle: 'bold',
         halign: 'center',
+        valign: 'middle',
+        minCellHeight: 8,
       },
       columnStyles: isLandscape
         ? {
-            0: { cellWidth: 20, halign: 'center' },
-            1: { cellWidth: 85 },
-            2: { cellWidth: 36, halign: 'center' },
-            3: { cellWidth: 16, halign: 'center' },
-            4: { cellWidth: 28, halign: 'center' },
-            5: { cellWidth: 42 },
-            6: { cellWidth: 42 },
+            0: { cellWidth: 18, halign: 'center' },
+            1: { cellWidth: 78 },
+            2: { cellWidth: 33, halign: 'center' },
+            3: { cellWidth: 14, halign: 'center' },
+            4: { cellWidth: 24, halign: 'center' },
+            5: { cellWidth: 55, valign: 'bottom', fontSize: 7.5 },
+            6: { cellWidth: 55, valign: 'bottom', fontSize: 7.5 },
           }
         : {
-            0: { cellWidth: 16, halign: 'center' },
-            1: { cellWidth: 60 },
-            2: { cellWidth: 26, halign: 'center' },
-            3: { cellWidth: 12, halign: 'center' },
-            4: { cellWidth: 20, halign: 'center' },
-            5: { cellWidth: 24 },
-            6: { cellWidth: 24 },
+            0: { cellWidth: 13, halign: 'center' },
+            1: { cellWidth: 55 },
+            2: { cellWidth: 25, halign: 'center' },
+            3: { cellWidth: 10, halign: 'center' },
+            4: { cellWidth: 17, halign: 'center' },
+            5: { cellWidth: 35, valign: 'bottom', fontSize: 7.2 },
+            6: { cellWidth: 35, valign: 'bottom', fontSize: 7.2 },
           },
     });
 
