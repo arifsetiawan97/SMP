@@ -89,9 +89,9 @@ export const LOGO_PRESETS: LogoPreset[] = [
   },
   {
     id: 'sekolah-cemerlang',
-    name: 'Logo Sekolah Cemerlang (Buku & Obor)',
+    name: 'Logo Sekolah (Buku & Obor)',
     category: 'right',
-    description: 'Logo elegan lambang pendidikan, prestasi, buku, dan obor semangat',
+    description: 'Logo lambang pendidikan, prestasi, buku, dan obor semangat',
     dataUrl: SEKOLAH_CEMERLANG_SVG,
   },
   {

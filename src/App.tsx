@@ -23,8 +23,9 @@ import {
   generateAutomaticSchedule,
   computeScheduleWorkloadAndAudits,
 } from './services/scheduleAlgorithm';
+import { precacheConfigLogos } from './services/exportService';
 import { createScheduleChangeLog } from './services/notificationService';
-import { Header } from './components/Header';
+import { Header, AppTab } from './components/Header';
 import { AutoSchedulerSettings } from './components/AutoSchedulerSettings';
 import { ScheduleMasterTable } from './components/ScheduleMasterTable';
 import { WorkloadDashboard } from './components/WorkloadDashboard';
@@ -34,17 +35,45 @@ import { ExportSyncModal } from './components/ExportSyncModal';
 import { EditSlotModal } from './components/EditSlotModal';
 import { DeleteScheduleModal } from './components/DeleteScheduleModal';
 import { ExamCardsTab } from './components/ExamCardsTab';
+import { SettingsPage } from './components/SettingsPage';
+import { LembarPengesahanPage } from './components/LembarPengesahanPage';
 
 export default function App() {
   // Master States
   const [config, setConfig] = useState<ExamTimeConfig>(() => {
     const saved = localStorage.getItem('smp_exam_config');
-    return saved ? { ...DEFAULT_CONFIG, ...JSON.parse(saved) } : DEFAULT_CONFIG;
+    if (!saved) return DEFAULT_CONFIG;
+    const parsed = JSON.parse(saved);
+    // Migrate legacy placeholder identity if still present
+    const isLegacySchool =
+      parsed.schoolName === 'SMP NEGERI 1 CEMERLANG' ||
+      parsed.schoolNpsn === '20108892' ||
+      parsed.kabupaten === 'KABUPATEN SLEMAN';
+    if (isLegacySchool) {
+      return {
+        ...DEFAULT_CONFIG,
+        ...parsed,
+        kabupaten: DEFAULT_CONFIG.kabupaten,
+        dinasPendidikan: DEFAULT_CONFIG.dinasPendidikan,
+        schoolName: DEFAULT_CONFIG.schoolName,
+        schoolNpsn: DEFAULT_CONFIG.schoolNpsn,
+        schoolAddress: DEFAULT_CONFIG.schoolAddress,
+        approvalCity: parsed.approvalCity === 'Sleman' ? DEFAULT_CONFIG.approvalCity : (parsed.approvalCity || DEFAULT_CONFIG.approvalCity),
+        bapCity: parsed.bapCity === 'Sleman' ? DEFAULT_CONFIG.bapCity : (parsed.bapCity || DEFAULT_CONFIG.bapCity),
+      };
+    }
+    return { ...DEFAULT_CONFIG, ...parsed };
   });
 
   const [teachers, setTeachers] = useState<Teacher[]>(() => {
     const saved = localStorage.getItem('smp_exam_teachers');
-    return saved ? JSON.parse(saved) : DEFAULT_TEACHERS;
+    if (!saved) return DEFAULT_TEACHERS;
+    const parsed: Teacher[] = JSON.parse(saved);
+    return parsed.map((t) =>
+      t.email?.includes('@smpcemerlang.sch.id')
+        ? { ...t, email: t.email.replace('@smpcemerlang.sch.id', '@smpnsatuatapteluk.sch.id') }
+        : t
+    );
   });
 
   const [rooms, setRooms] = useState<ExamRoom[]>(() => {
@@ -124,16 +153,15 @@ export default function App() {
   });
 
   // UI state
-  const [activeTab, setActiveTab] = useState<
-    'schedule' | 'generator' | 'workload' | 'master' | 'notifications' | 'export' | 'cards'
-  >('schedule');
+  const [activeTab, setActiveTab] = useState<AppTab>('schedule');
   const [isGenerating, setIsGenerating] = useState(false);
   const [editingSlot, setEditingSlot] = useState<ExamScheduleSlot | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
-  // Sync to localStorage
+  // Sync to localStorage & precache SVG logos for PDF generation
   useEffect(() => {
     localStorage.setItem('smp_exam_config', JSON.stringify(config));
+    precacheConfigLogos(config);
   }, [config]);
 
   useEffect(() => {
@@ -325,8 +353,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
-      {/* Header & Navigation */}
+    <>
       <Header
         config={config}
         slotsCount={slots.length}
@@ -337,10 +364,7 @@ export default function App() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         openGoogleSheetsModal={() => setActiveTab('export')}
-      />
-
-      {/* Main Content Body */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      >
         {activeTab === 'schedule' && (
           <ScheduleMasterTable
             slots={slots}
@@ -354,6 +378,7 @@ export default function App() {
             onDeleteMultipleSlots={handleDeleteMultipleSlots}
             onOpenDeleteModal={() => setIsDeleteModalOpen(true)}
             onOpenGenerator={() => setActiveTab('generator')}
+            onOpenApproval={() => setActiveTab('approval')}
           />
         )}
 
@@ -368,6 +393,10 @@ export default function App() {
             onGenerate={handleRunGenerator}
             isGenerating={isGenerating}
             slotsCount={slots.length}
+            slots={slots}
+            onNavigateToSettings={() => setActiveTab('settings')}
+            onNavigateToApproval={() => setActiveTab('approval')}
+            onNavigateToSchedule={() => setActiveTab('schedule')}
           />
         )}
 
@@ -407,6 +436,16 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'approval' && (
+          <LembarPengesahanPage
+            config={config}
+            setConfig={setConfig}
+            slots={slots}
+            teachers={teachers}
+            onNavigateToSettings={() => setActiveTab('settings')}
+          />
+        )}
+
         {activeTab === 'notifications' && (
           <NotificationsCenter
             notifications={notifications}
@@ -431,19 +470,16 @@ export default function App() {
             onNavigateToCards={() => setActiveTab('cards')}
           />
         )}
-      </main>
 
-      {/* Footer */}
-      <footer className="bg-white border-t border-slate-200 py-4 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <div>
-            <strong>{config.schoolName}</strong> — Sistem Otomatisasi Jadwal & Pengawas Ujian SMP
-          </div>
-          <div>
-            Tahun Ajaran {config.academicYear} ({config.semester}) • Terintegrasi Google Workspace
-          </div>
-        </div>
-      </footer>
+        {activeTab === 'settings' && (
+          <SettingsPage
+            config={config}
+            setConfig={setConfig}
+            onNavigateToApproval={() => setActiveTab('approval')}
+            onNavigateToGenerator={() => setActiveTab('generator')}
+          />
+        )}
+      </Header>
 
       {/* Edit Slot Modal */}
       {editingSlot && (
@@ -468,6 +504,6 @@ export default function App() {
           onClose={() => setIsDeleteModalOpen(false)}
         />
       )}
-    </div>
+    </>
   );
 }

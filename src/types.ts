@@ -107,11 +107,11 @@ export interface RoomAllocationResultSummary {
 
 export interface ExamTimeConfig {
   // Kop Surat & Identitas Satuan Pendidikan
-  kabupaten?: string; // e.g. "PEMERINTAH KABUPATEN SLEMAN"
-  dinasPendidikan?: string; // e.g. "DINAS PENDIDIKAN, PEMUDA DAN OLAHRAGA"
+  kabupaten?: string; // e.g. "KABUPATEN BATANG HARI"
+  dinasPendidikan?: string; // e.g. "DINAS PENDIDIKAN DAN KEBUDAYAN"
   schoolName: string;
   schoolNpsn: string;
-  schoolAddress?: string; // e.g. "Jl. Pendidikan No. 45, Telp. (0274) 123456 • Website: smp1cemerlang.sch.id"
+  schoolAddress?: string; // e.g. "JL. TELUK RT 15 • Kab. Batang Hari • NPSN: 10506082"
   leftLogoUrl?: string; // Logo Kiri (Tut Wuri Handayani / Pemda / Kemenag)
   rightLogoUrl?: string; // Logo Kanan (Logo Sekolah / Madrasah)
 
@@ -120,13 +120,13 @@ export interface ExamTimeConfig {
   examType: 'Sumatif Akhir Semester (SAS)' | 'Asesmen Sumatif Tengah Semester (ASTS)' | 'Asesmen Akhir Jenjang (AAJ)' | 'Penilaian Harian Bersama';
   headmasterName: string;
   headmasterNip: string;
-  headmasterIdType?: 'NIP' | 'NIPPPK';
+  headmasterIdType?: 'NIP' | 'NIPPPK' | 'NUPTK';
   committeeChairmanName: string;
   committeeChairmanNip: string;
-  committeeChairmanIdType?: 'NIP' | 'NIPPPK';
+  committeeChairmanIdType?: 'NIP' | 'NIPPPK' | 'NUPTK';
   
   // Tempat & Tanggal Lembar Pengesahan Manual:
-  approvalCity?: string; // Tempat penetapan Jadwal Master & Excel (misal: "Sleman")
+  approvalCity?: string; // Tempat penetapan Jadwal Master & Excel (misal: "Batang Hari")
   approvalDate?: string; // Tanggal penetapan Jadwal Master & Excel (misal: "2026-06-01")
   bapCity?: string; // Tempat tanda tangan Daftar Hadir & BAP Pengawas
   bapDate?: string; // Tanggal manual Daftar Hadir & BAP Pengawas

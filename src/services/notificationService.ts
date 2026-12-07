@@ -79,7 +79,7 @@ export function generateStudentBroadcastMessage(
 
   let msg = `📢 *PENGUMUMAN JADWAL UJIAN SISWA*\n`;
   msg += `*${config.schoolName}*\n\n`;
-  msg += `Halo Sahabat Siswa-Siswi SMP Negeri 1 Cemerlang!\n`;
+  msg += `Halo Sahabat Siswa-Siswi ${config.schoolName}!\n`;
   msg += `Berikut adalah informasi pelaksanaan *${config.examType}*:\n\n`;
   msg += `🗓️ *Periode Ujian:* ${uniqueDates[0] || config.startDate} s/d ${uniqueDates[uniqueDates.length - 1] || '-'}\n`;
   msg += `⏰ *Waktu Masuk:* Pukul ${config.startTime} WIB (Wajib hadir 15 menit sebelumnya)\n`;

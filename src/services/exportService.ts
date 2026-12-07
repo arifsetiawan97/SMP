@@ -11,6 +11,60 @@ import {
   TeacherWorkloadStats,
   Student,
 } from '../types';
+import { DEFAULT_LEFT_LOGO, DEFAULT_RIGHT_LOGO, LOGO_PRESETS } from '../data/logoPresets';
+
+const svgPngCache = new Map<string, string>();
+
+/**
+ * Rasterize SVG data URLs to crisp PNG data URLs in browser so jsPDF embeds logos reliably
+ */
+export function precacheLogoUrl(imgData?: string): void {
+  if (
+    !imgData ||
+    typeof imgData !== 'string' ||
+    !imgData.startsWith('data:image/svg+xml') ||
+    svgPngCache.has(imgData) ||
+    typeof window === 'undefined' ||
+    typeof document === 'undefined'
+  ) {
+    return;
+  }
+
+  try {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 200;
+        canvas.height = 200;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, 200, 200);
+          ctx.drawImage(img, 0, 0, 200, 200);
+          const pngUrl = canvas.toDataURL('image/png');
+          svgPngCache.set(imgData, pngUrl);
+        }
+      } catch {
+        // ignore rasterize failure
+      }
+    };
+    img.src = imgData;
+  } catch {
+    // ignore
+  }
+}
+
+export function precacheConfigLogos(config: ExamTimeConfig): void {
+  precacheLogoUrl(config.leftLogoUrl);
+  precacheLogoUrl(config.rightLogoUrl);
+}
+
+// Eagerly precache preset logos on module load
+if (typeof window !== 'undefined') {
+  precacheLogoUrl(DEFAULT_LEFT_LOGO);
+  precacheLogoUrl(DEFAULT_RIGHT_LOGO);
+  LOGO_PRESETS.forEach((p) => precacheLogoUrl(p.dataUrl));
+}
 
 /**
  * Safely embed logo into jsPDF document
@@ -24,15 +78,20 @@ function embedLogoSafely(
   height: number
 ) {
   if (!imgData || typeof imgData !== 'string') return;
+  const resolvedData = imgData.startsWith('data:image/svg+xml')
+    ? svgPngCache.get(imgData)
+    : imgData;
+  if (!resolvedData) return;
+
   try {
-    // If it's a data URI or image format
-    doc.addImage(imgData, 'PNG', x, y, width, height, undefined, 'FAST');
+    // If it's a PNG/JPEG data URI
+    doc.addImage(resolvedData, 'PNG', x, y, width, height, undefined, 'FAST');
   } catch {
     try {
-      doc.addImage(imgData, 'JPEG', x, y, width, height, undefined, 'FAST');
+      doc.addImage(resolvedData, 'JPEG', x, y, width, height, undefined, 'FAST');
     } catch {
       try {
-        doc.addImage(imgData, x, y, width, height);
+        doc.addImage(resolvedData, x, y, width, height);
       } catch {
         // Silently skip if the string is not a valid renderable image
       }
@@ -77,13 +136,13 @@ export function drawOfficialLetterhead(
   // 1. Kabupaten / Kota / Provinsi
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(isLandscape ? 12 : 10.5);
-  const kabupatenText = (config.kabupaten || 'PEMERINTAH KABUPATEN SLEMAN').toUpperCase();
+  const kabupatenText = (config.kabupaten || 'KABUPATEN BATANG HARI').toUpperCase();
   doc.text(kabupatenText, centerX, currentY, { align: 'center' });
 
   // 2. Dinas Pendidikan / Instansi Terkait
   currentY += isLandscape ? 5.5 : 4.8;
   doc.setFontSize(isLandscape ? 10.5 : 9.5);
-  const dinasText = (config.dinasPendidikan || 'DINAS PENDIDIKAN, PEMUDA DAN OLAHRAGA').toUpperCase();
+  const dinasText = (config.dinasPendidikan || 'DINAS PENDIDIKAN DAN KEBUDAYAN').toUpperCase();
   doc.text(dinasText, centerX, currentY, { align: 'center' });
 
   // 3. Nama Sekolah / Madrasah (Besar & Jelas)
@@ -1164,12 +1223,14 @@ export async function syncScheduleToGoogleSheets(
 
 /**
  * Generate Student Exam Cards (Kartu Peserta Ujian Siswa) in PDF
- * 2 Cards per page (A4 portrait)
+ * Standard Kartu Ujian size ready to print & cut:
+ * - Portrait A4 (210x297mm): 2 cols x 4 rows = 8 cards/page (94mm x 65mm each)
+ * - Landscape A4 (297x210mm): 3 cols x 3 rows = 9 cards/page (90mm x 62mm each)
  */
 export function buildExamCardsPDFDoc(
   config: ExamTimeConfig,
   students: Student[],
-  slots: ExamScheduleSlot[],
+  _slots: ExamScheduleSlot[],
   filterClassId?: string,
   orientation: PaperOrientation = 'portrait'
 ): jsPDF {
@@ -1188,215 +1249,232 @@ export function buildExamCardsPDFDoc(
     format: 'a4',
   });
 
-  // Portrait: 2 cards stacked vertically; Landscape: 1 card centered comfortably per page
-  const cardsPerPage = isLandscape ? 1 : 2;
-  const cardHeight = isLandscape ? 148 : 135;
-  const cardWidth = isLandscape ? 236 : 190;
-  const startX = isLandscape ? (297 - cardWidth) / 2 : 10;
+  const cols = isLandscape ? 3 : 2;
+  const rows = isLandscape ? 3 : 4;
+  const cardsPerPage = cols * rows; // 9 (landscape) or 8 (portrait)
+
+  const cardWidth = isLandscape ? 90 : 94;
+  const cardHeight = isLandscape ? 62 : 65;
+  const marginX = isLandscape ? 8.5 : 8;
+  const marginY = isLandscape ? 7 : 10;
+  const gapX = isLandscape ? 5 : 6;
+  const gapY = isLandscape ? 5 : 5.5;
+
+  const pageWidth = isLandscape ? 297 : 210;
+  const pageHeight = isLandscape ? 210 : 297;
+
+  const city = (config.approvalCity && config.approvalCity.trim())
+    ? config.approvalCity.trim()
+    : config.kabupaten
+    ? config.kabupaten.replace(/^(PEMERINTAH\s+|KABUPATEN\s+|KOTA\s+)/i, '').trim()
+    : 'Batang Hari';
+
+  const approvalDateText = formatFormalIndonesianDate(config.approvalDate || config.startDate);
+  const headmasterIdLabel = config.headmasterIdType || 'NIP';
+
+  const drawCutGuides = () => {
+    doc.setDrawColor(180, 190, 204);
+    doc.setLineWidth(0.2);
+    doc.setLineDashPattern([1.5, 1.5], 0);
+    // Vertical cut lines between columns
+    for (let c = 1; c < cols; c++) {
+      const cutX = marginX + c * cardWidth + (c - 0.5) * gapX;
+      doc.line(cutX, 4, cutX, pageHeight - 4);
+    }
+    // Horizontal cut lines between rows
+    for (let r = 1; r < rows; r++) {
+      const cutY = marginY + r * cardHeight + (r - 0.5) * gapY;
+      doc.line(4, cutY, pageWidth - 4, cutY);
+    }
+    doc.setLineDashPattern([], 0);
+  };
+
+  drawCutGuides();
 
   targetStudents.forEach((student, sIdx) => {
-    const cardPositionOnPage = sIdx % cardsPerPage; // 0 (top/single) or 1 (bottom)
+    const posOnPage = sIdx % cardsPerPage;
 
-    if (sIdx > 0 && cardPositionOnPage === 0) {
+    if (sIdx > 0 && posOnPage === 0) {
       doc.addPage('a4', orientation);
+      drawCutGuides();
     }
 
-    const startY = isLandscape ? 31 : (cardPositionOnPage === 0 ? 10 : 152);
+    const colIdx = posOnPage % cols;
+    const rowIdx = Math.floor(posOnPage / cols);
 
-    // Draw Outer Card Border with rounded corners
-    doc.setDrawColor(79, 70, 229); // Indigo 600
-    doc.setLineWidth(0.6);
-    doc.roundedRect(startX, startY, cardWidth, cardHeight, 3, 3, 'S');
+    const startX = marginX + colIdx * (cardWidth + gapX);
+    const startY = marginY + rowIdx * (cardHeight + gapY);
 
-    // Header Background Strip
-    doc.setFillColor(248, 250, 252);
-    doc.roundedRect(startX + 0.5, startY + 0.5, cardWidth - 1, 28, 2.5, 2.5, 'F');
+    // 1. Crisp Outer Card Border
+    doc.setDrawColor(30, 41, 59); // Slate 800
+    doc.setLineWidth(0.4);
+    doc.roundedRect(startX, startY, cardWidth, cardHeight, 1.5, 1.5, 'S');
 
-    // Left & Right Logo in Card Header
-    const cardLogoSize = 16;
+    // 2. Mini KOP Header
+    const logoSize = isLandscape ? 8.5 : 9;
     if (config.leftLogoUrl) {
-      embedLogoSafely(doc, config.leftLogoUrl, startX + 4, startY + 4, cardLogoSize, cardLogoSize);
+      embedLogoSafely(doc, config.leftLogoUrl, startX + 2.5, startY + 2.2, logoSize, logoSize);
     }
     if (config.rightLogoUrl) {
-      embedLogoSafely(doc, config.rightLogoUrl, startX + cardWidth - cardLogoSize - 4, startY + 4, cardLogoSize, cardLogoSize);
+      embedLogoSafely(doc, config.rightLogoUrl, startX + cardWidth - logoSize - 2.5, startY + 2.2, logoSize, logoSize);
     }
 
-    // School Header Text
     const cardCenterX = startX + cardWidth / 2;
+    const maxHeaderW = cardWidth - 24;
+
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(5.2);
     doc.setTextColor(51, 65, 85);
-    const kabDinas = `${(config.kabupaten || 'PEMERINTAH KABUPATEN SLEMAN').toUpperCase()} • ${(config.dinasPendidikan || 'DINAS PENDIDIKAN').toUpperCase()}`;
-    doc.text(kabDinas, cardCenterX, startY + 5.5, { align: 'center' });
+    const kabText = (config.kabupaten || 'KABUPATEN BATANG HARI').toUpperCase();
+    doc.text(doc.splitTextToSize(kabText, maxHeaderW)[0] || kabText, cardCenterX, startY + 3.8, { align: 'center' });
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
+    doc.setFontSize(4.9);
+    const dinasText = (config.dinasPendidikan || 'DINAS PENDIDIKAN DAN KEBUDAYAN').toUpperCase();
+    doc.text(doc.splitTextToSize(dinasText, maxHeaderW)[0] || dinasText, cardCenterX, startY + 6.1, { align: 'center' });
+
+    doc.setFontSize(6.6);
     doc.setTextColor(15, 23, 42);
-    doc.text(config.schoolName.toUpperCase(), cardCenterX, startY + 11, { align: 'center' });
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.setTextColor(67, 56, 202);
-    doc.text(`KARTU PESERTA ${config.examType.toUpperCase()}`, cardCenterX, startY + 16.5, { align: 'center' });
+    const schoolText = config.schoolName.toUpperCase();
+    doc.text(doc.splitTextToSize(schoolText, maxHeaderW)[0] || schoolText, cardCenterX, startY + 8.8, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
+    doc.setFontSize(4.4);
     doc.setTextColor(100, 116, 139);
-    doc.text(
-      config.schoolAddress || `NPSN: ${config.schoolNpsn} | Tahun Pelajaran: ${config.academicYear} | Semester: ${config.semester}`,
-      cardCenterX,
-      startY + 21.5,
-      { align: 'center' }
-    );
+    const addrText =
+      config.schoolAddress ||
+      `NPSN: ${config.schoolNpsn} • Tahun Ajaran ${config.academicYear}`;
+    doc.text(doc.splitTextToSize(addrText, maxHeaderW)[0] || addrText, cardCenterX, startY + 11.1, { align: 'center' });
 
-    doc.setDrawColor(203, 213, 225);
-    doc.setLineWidth(0.4);
-    doc.line(startX + 4, startY + 25.5, startX + cardWidth - 4, startY + 25.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5.6);
+    doc.setTextColor(55, 48, 163);
+    const cardTitle = `KARTU PESERTA ${config.examType.toUpperCase()}`;
+    doc.text(doc.splitTextToSize(cardTitle, maxHeaderW)[0] || cardTitle, cardCenterX, startY + 13.7, { align: 'center' });
 
-    // ==========================================
-    // 1. Photo Box (Left Side)
-    // ==========================================
-    const photoX = startX + (isLandscape ? 14 : 10);
-    const photoY = startY + 34;
-    const photoW = 28;
-    const photoH = 38;
+    // Double Line below KOP
+    const kopLineY = startY + 15.1;
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.45);
+    doc.line(startX + 2.5, kopLineY, startX + cardWidth - 2.5, kopLineY);
+    doc.setLineWidth(0.15);
+    doc.line(startX + 2.5, kopLineY + 0.7, startX + cardWidth - 2.5, kopLineY + 0.7);
+
+    // 3. Left Column: Pas Foto (2x3 cm proportional) + Room & Seat Highlight
+    const leftColX = startX + 3;
+    const photoY = startY + 17.5;
+    const photoW = 19;
+    const photoH = isLandscape ? 25 : 26.5;
 
     doc.setDrawColor(148, 163, 184);
     doc.setFillColor(248, 250, 252);
-    doc.roundedRect(photoX, photoY, photoW, photoH, 1.5, 1.5, 'FD');
+    doc.setLineWidth(0.3);
+    doc.roundedRect(leftColX, photoY, photoW, photoH, 1, 1, 'FD');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
+    doc.setFontSize(5.5);
     doc.setTextColor(148, 163, 184);
-    doc.text('PAS FOTO', photoX + photoW / 2, photoY + 17, { align: 'center' });
+    doc.text('PAS FOTO', leftColX + photoW / 2, photoY + photoH / 2 - 1, { align: 'center' });
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
-    doc.text('3 x 4 cm', photoX + photoW / 2, photoY + 22, { align: 'center' });
+    doc.setFontSize(5);
+    doc.text('2 x 3 cm', leftColX + photoW / 2, photoY + photoH / 2 + 2.8, { align: 'center' });
 
-    // ==========================================
-    // 2. Student Identity (Middle Box)
-    // ==========================================
-    const infoX = startX + (isLandscape ? 52 : 46);
-    const infoY = startY + 36;
+    // Highlighted Room & Seat Box directly under photo
+    const roomBoxY = photoY + photoH + 1.5;
+    const roomBoxW = 22;
+    const roomBoxH = cardHeight - (roomBoxY - startY) - 2.2;
+
+    doc.setFillColor(238, 242, 255);
+    doc.setDrawColor(165, 180, 252);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(leftColX, roomBoxY, roomBoxW, roomBoxH, 1, 1, 'FD');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(71, 85, 105);
-    doc.text('IDENTITAS PESERTA UJIAN', infoX, infoY);
+    doc.setFontSize(4.5);
+    doc.setTextColor(67, 56, 202);
+    doc.text('RUANG / MEJA', leftColX + roomBoxW / 2, roomBoxY + 3.4, { align: 'center' });
 
-    doc.setFontSize(8.5);
-    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(6.6);
+    doc.setTextColor(30, 27, 75);
+    const roomLabel = student.roomName || 'Ruang 01';
+    doc.text(doc.splitTextToSize(roomLabel, roomBoxW - 2)[0] || roomLabel, leftColX + roomBoxW / 2, roomBoxY + 7.2, { align: 'center' });
 
-    const labels = [
-      { label: 'Nama Lengkap', val: student.name, isBold: true },
-      { label: 'NISN / NIS', val: `${student.nisn || '-'} / ${student.nis || '-'}` },
-      { label: 'Kelas / Rombel', val: `Kelas ${student.className}`, isBold: true },
-      { label: 'Jenis Kelamin', val: student.gender === 'P' ? 'Perempuan (P)' : 'Laki-Laki (L)' },
+    doc.setFontSize(6.2);
+    doc.setTextColor(67, 56, 202);
+    doc.text(`NO. ${String(student.seatNumber).padStart(2, '0')}`, leftColX + roomBoxW / 2, roomBoxY + 11.2, { align: 'center' });
+
+    // 4. Right Column: Student Identity Table
+    const infoX = startX + 27;
+    const colonX = infoX + 15.5;
+    const valX = colonX + 1.8;
+    const maxValW = startX + cardWidth - 3 - valX;
+
+    let infoY = startY + 19.8;
+    const rowStep = isLandscape ? 4.3 : 4.6;
+
+    const studentFields = [
+      { label: 'Nama', val: student.name, bold: true },
+      { label: 'NISN / NIS', val: `${student.nisn || '-'} / ${student.nis || '-'}`, bold: false },
+      { label: 'Kelas / JK', val: `Kelas ${student.className} (${student.gender === 'P' ? 'P' : 'L'})`, bold: true },
+      { label: 'Semester', val: `${config.semester} ${config.academicYear}`, bold: false },
     ];
 
-    labels.forEach((item, idx) => {
-      const lineY = infoY + 7 + idx * 6.5;
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(100, 116, 139);
-      doc.text(item.label, infoX, lineY);
+    studentFields.forEach((field) => {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(5.4);
+      doc.setTextColor(71, 85, 105);
+      doc.text(field.label, infoX, infoY);
+      doc.text(':', colonX, infoY);
 
-      doc.setFont('helvetica', item.isBold ? 'bold' : 'normal');
+      doc.setFont('helvetica', field.bold ? 'bold' : 'normal');
+      doc.setFontSize(field.bold ? 5.8 : 5.4);
       doc.setTextColor(15, 23, 42);
-      doc.text(`:  ${item.val}`, infoX + 32, lineY);
+      const fitted = doc.splitTextToSize(field.val, maxValW)[0] || field.val;
+      doc.text(fitted, valX, infoY);
+      infoY += rowStep;
     });
 
-    // ==========================================
-    // 3. Exam Room & Seat Info (Right Highlight Box)
-    // ==========================================
-    const roomBoxX = startX + (isLandscape ? 160 : 120);
-    const roomBoxY = startY + 34;
-    const roomBoxW = isLandscape ? 64 : 60;
-    const roomBoxH = 38;
-
-    doc.setFillColor(238, 242, 255); // Indigo 50
-    doc.setDrawColor(199, 210, 254); // Indigo 200
-    doc.setLineWidth(0.4);
-    doc.roundedRect(roomBoxX, roomBoxY, roomBoxW, roomBoxH, 2, 2, 'FD');
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(67, 56, 202);
-    doc.text('RUANG & MEJA UJIAN', roomBoxX + roomBoxW / 2, roomBoxY + 7, { align: 'center' });
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.setTextColor(30, 27, 75);
-    doc.text(student.roomName || 'Ruang 01', roomBoxX + roomBoxW / 2, roomBoxY + 16, { align: 'center' });
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(71, 85, 105);
-    doc.text('Nomor Meja / Kursi:', roomBoxX + roomBoxW / 2, roomBoxY + 23, { align: 'center' });
-
-    // Seat Number Pill
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(165, 180, 252);
-    doc.roundedRect(roomBoxX + (roomBoxW - 30) / 2, roomBoxY + 25.5, 30, 9, 1.5, 1.5, 'FD');
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(67, 56, 202);
-    doc.text(`NO. ${String(student.seatNumber).padStart(2, '0')}`, roomBoxX + roomBoxW / 2, roomBoxY + 31.5, { align: 'center' });
-
-    // ==========================================
-    // 4. Instructions & Signatures Section (Bottom)
-    // ==========================================
-    const bottomY = startY + (isLandscape ? 88 : 82);
+    // Divider above notes & signature
+    const footerTopY = startY + (isLandscape ? 37.5 : 39.2);
     doc.setDrawColor(226, 232, 240);
-    doc.setLineWidth(0.3);
-    doc.line(startX + 6, bottomY, startX + cardWidth - 6, bottomY);
+    doc.setLineWidth(0.25);
+    doc.line(infoX, footerTopY, startX + cardWidth - 3, footerTopY);
 
-    // Left: Tata Tertib Ringkas
-    const notesX = startX + (isLandscape ? 14 : 10);
+    // 5. Mini Tata Tertib (Bottom-Middle) & Kepala Sekolah Signature (Bottom-Right)
+    const notesY = footerTopY + 3.2;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.5);
+    doc.setFontSize(4.7);
     doc.setTextColor(51, 65, 85);
-    doc.text('TATA TERTIB PESERTA UJIAN:', notesX, bottomY + 7);
+    doc.text('Tata Tertib:', infoX, notesY);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
+    doc.setFontSize(4.3);
     doc.setTextColor(100, 116, 139);
-    doc.text('1. Kartu peserta wajib dibawa setiap sesi ujian berlangsung.', notesX, bottomY + 12);
-    doc.text('2. Peserta menempati ruang dan kursi sesuai nomor tertera.', notesX, bottomY + 16.5);
-    doc.text('3. Memakai seragam sekolah rapi dan hadir 15 menit sebelum ujian.', notesX, bottomY + 21);
-    doc.text('4. Dilarang membawa HP/alat komunikasi ke dalam ruang ujian.', notesX, bottomY + 25.5);
+    doc.text('1. Bawa kartu tiap sesi.', infoX, notesY + 3.2);
+    doc.text('2. Duduk sesuai no. meja.', infoX, notesY + 6.1);
+    doc.text('3. Hadir 15 mnt sblm ujian.', infoX, notesY + 9.0);
+    doc.text('4. Seragam rapi & tertib.', infoX, notesY + 11.9);
 
-    // Right: Signature Area
-    const sigX = startX + (isLandscape ? 162 : 130);
-    const headmasterIdLabel = config.headmasterIdType || 'NIP';
+    const sigX = startX + cardWidth - 33.5;
+    const maxSigW = 31;
+    const sigDateLine = approvalDateText ? `${city}, ${approvalDateText}` : city;
+
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(4.7);
     doc.setTextColor(51, 65, 85);
-    doc.text('Mengetahui,', sigX, bottomY + 7);
-    doc.text(`Kepala ${config.schoolName}`, sigX, bottomY + 11);
+    doc.text(doc.splitTextToSize(sigDateLine, maxSigW)[0] || sigDateLine, sigX, notesY);
+    doc.text('Kepala Sekolah,', sigX, notesY + 3.1);
 
-    // Signature line / Headmaster Info
+    const sigNameY = startY + cardHeight - 5.2;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(5.0);
     doc.setTextColor(15, 23, 42);
-    doc.text(config.headmasterName, sigX, bottomY + 34);
+    const hmName = doc.splitTextToSize(config.headmasterName || '-', maxSigW)[0] || config.headmasterName;
+    doc.text(hmName, sigX, sigNameY);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(4.4);
     doc.setTextColor(71, 85, 105);
-    doc.text(`${headmasterIdLabel}. ${config.headmasterNip || '-'}`, sigX, bottomY + 38.5);
-
-    // Perforated Separator Line between Top and Bottom card (Portrait mode only)
-    if (!isLandscape && cardPositionOnPage === 0) {
-      doc.setDrawColor(203, 213, 225);
-      doc.setLineDashPattern([2, 2], 0);
-      doc.setLineWidth(0.3);
-      doc.line(8, 148, 202, 148);
-      doc.setFont('helvetica', 'italic');
-      doc.setFontSize(6.5);
-      doc.setTextColor(148, 163, 184);
-      doc.text('--- Gunting / Lipat di sini ---', 105, 147.5, { align: 'center' });
-      doc.setLineDashPattern([], 0); // reset dash
-    }
+    const nipText = `${headmasterIdLabel}. ${config.headmasterNip || '-'}`;
+    doc.text(doc.splitTextToSize(nipText, maxSigW)[0] || nipText, sigX, sigNameY + 2.8);
   });
 
   return doc;

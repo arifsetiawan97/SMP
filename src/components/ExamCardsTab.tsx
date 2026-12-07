@@ -158,14 +158,17 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
     }
     try {
       const doc = buildExamCardsPDFDoc(config, students, slots, filterClassId, ori);
-      const layoutLabel = ori === 'landscape' ? '1 Kartu / Lembar A4 Lanskap' : '2 Kartu / Lembar A4 Potret';
+      const layoutLabel =
+        ori === 'landscape'
+          ? '9 Kartu / Lembar A4 Lanskap (9,0 × 6,2 cm)'
+          : '8 Kartu / Lembar A4 Potret (9,4 × 6,5 cm)';
       setReviewState({
         isOpen: true,
         mode: 'cards',
         filterClassId,
         orientation: ori,
         title: 'Pratinjau Kartu Peserta Ujian Siswa',
-        subtitle: `Format ${layoutLabel} - ${config.schoolName}`,
+        subtitle: `Ukuran Standar Siap Potong • ${layoutLabel} • ${config.schoolName}`,
         doc,
         fileName: `Kartu_Ujian_Siswa_${config.schoolName.replace(/\s+/g, '_')}_${filterClassId || 'Semua_Kelas'}_${ori}.pdf`,
       });
@@ -377,9 +380,9 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
             </span>
           </div>
           <div className="bg-indigo-950/70 p-3 rounded-xl border border-indigo-800/80">
-            <span className="text-indigo-300 block">Format Tata Letak ({paperOrientation === 'landscape' ? 'Lanskap' : 'Potret'})</span>
-            <span className="text-base font-bold text-emerald-400 mt-0.5">
-              {paperOrientation === 'landscape' ? '1 Kartu / Lembar A4 Lanskap' : '2 Kartu / Lembar A4 Potret'}
+            <span className="text-indigo-300 block">Format Standar ({paperOrientation === 'landscape' ? 'Lanskap 3×3' : 'Potret 2×4'})</span>
+            <span className="text-sm font-bold text-emerald-400 mt-0.5 block">
+              {paperOrientation === 'landscape' ? '9 Kartu / Lembar (9,0 × 6,2 cm)' : '8 Kartu / Lembar (9,4 × 6,5 cm)'}
             </span>
           </div>
         </div>
@@ -494,7 +497,7 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
                     onClick={() => setPreviewStudentId(stu.id)}
                     className={`p-3 text-xs flex items-center justify-between cursor-pointer transition-colors ${
                       currentPreviewStudent?.id === stu.id
-                        ? 'bg-indigo-50/80 border-l-4 border-indigo-600'
+                        ? 'bg-indigo-50/90 ring-1 ring-inset ring-indigo-300'
                         : 'hover:bg-slate-50'
                     }`}
                   >
@@ -562,101 +565,140 @@ export const ExamCardsTab: React.FC<ExamCardsTabProps> = ({
             </div>
 
             {currentPreviewStudent ? (
-              <div className="p-6 bg-white rounded-2xl border-2 border-indigo-300 max-w-lg mx-auto shadow-sm text-slate-900 font-sans">
-                {/* Official School Header / KOP */}
-                <div className="text-center pb-3 border-b-2 border-slate-800">
-                  <span className="text-[10px] font-bold text-slate-600 tracking-wider uppercase block">
-                    PEMERINTAH KABUPATEN / KOTA • DINAS PENDIDIKAN
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
+                  <span>
+                    Ukuran Cetak Standar Kartu Ujian:{' '}
+                    <strong className="text-slate-800 font-mono">
+                      {paperOrientation === 'landscape' ? '9,0 × 6,2 cm (9 kartu/lembar A4)' : '9,4 × 6,5 cm (8 kartu/lembar A4)'}
+                    </strong>
                   </span>
-                  <h4 className="text-base font-extrabold text-slate-950 uppercase tracking-tight mt-0.5">
-                    {config.schoolName}
-                  </h4>
-                  <div className="inline-block mt-1.5 px-3 py-0.5 rounded-full bg-indigo-100 text-indigo-900 text-xs font-extrabold tracking-wide">
-                    KARTU PESERTA {config.examType.toUpperCase()}
-                  </div>
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    NPSN: {config.schoolNpsn} | Tahun Pelajaran {config.academicYear} ({config.semester})
-                  </p>
+                  <span className="text-emerald-700 font-semibold">Dilengkapi Garis Potong</span>
                 </div>
 
-                {/* Main Card Body: Photo, Student Identity, Exam Room */}
-                <div className="grid grid-cols-12 gap-4 py-5 items-center">
-                  {/* Photo Box */}
-                  <div className="col-span-4 flex flex-col items-center justify-center">
-                    <div className="w-24 h-32 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-slate-400 shadow-2xs">
-                      <User className="w-8 h-8 text-slate-300 mb-1" />
-                      <span className="text-[10px] font-bold text-slate-500">FOTO</span>
-                      <span className="text-[9px] text-slate-400">3 x 4 cm</span>
+                <div className="p-3.5 bg-white rounded-lg border border-slate-800 max-w-[440px] mx-auto shadow-sm text-slate-900 font-sans">
+                  {/* Mini Official School Header / KOP */}
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b-2 border-slate-900">
+                    <div className="w-10 h-10 shrink-0 flex items-center justify-center">
+                      {config.leftLogoUrl && (
+                        <img
+                          src={config.leftLogoUrl}
+                          alt="Logo Kiri"
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      )}
+                    </div>
+                    <div className="text-center flex-1 min-w-0 leading-tight">
+                      <span className="text-[9px] font-bold text-slate-600 uppercase block truncate">
+                        {config.kabupaten || 'KABUPATEN BATANG HARI'}
+                      </span>
+                      <span className="text-[8.5px] font-bold text-slate-600 uppercase block truncate">
+                        {config.dinasPendidikan || 'DINAS PENDIDIKAN DAN KEBUDAYAN'}
+                      </span>
+                      <h4 className="text-xs font-extrabold text-slate-950 uppercase tracking-tight truncate">
+                        {config.schoolName}
+                      </h4>
+                      <p className="text-[8px] text-slate-500 truncate">
+                        {config.schoolAddress || `NPSN: ${config.schoolNpsn}`}
+                      </p>
+                      <p className="text-[9.5px] font-extrabold text-indigo-800 uppercase mt-0.5 truncate">
+                        KARTU PESERTA {config.examType.toUpperCase()}
+                      </p>
+                    </div>
+                    <div className="w-10 h-10 shrink-0 flex items-center justify-center">
+                      {config.rightLogoUrl && (
+                        <img
+                          src={config.rightLogoUrl}
+                          alt="Logo Kanan"
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      )}
                     </div>
                   </div>
 
-                  {/* Student Particulars & Exam Room */}
-                  <div className="col-span-8 space-y-2 text-xs">
-                    <div className="space-y-1">
-                      <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block">
-                        Identitas Peserta Ujian
-                      </span>
-                      <div className="flex">
-                        <span className="w-28 text-slate-500 font-medium">Nama Lengkap</span>
-                        <span className="font-extrabold text-slate-950">: {currentPreviewStudent.name}</span>
+                  {/* Compact Standard Body */}
+                  <div className="grid grid-cols-12 gap-3 pt-2.5">
+                    {/* Left: Pas Foto 2x3 cm + Ruang/Meja */}
+                    <div className="col-span-4 space-y-1.5 flex flex-col items-center">
+                      <div className="w-20 h-[104px] rounded border border-slate-400 bg-slate-50 flex flex-col items-center justify-center text-slate-400">
+                        <User className="w-6 h-6 text-slate-300 mb-0.5" />
+                        <span className="text-[9px] font-bold text-slate-500">PAS FOTO</span>
+                        <span className="text-[8px] text-slate-400">2 x 3 cm</span>
                       </div>
-                      <div className="flex">
-                        <span className="w-28 text-slate-500 font-medium">NISN / NIS</span>
-                        <span className="font-mono text-slate-800">
-                          : {currentPreviewStudent.nisn} / {currentPreviewStudent.nis}
-                        </span>
-                      </div>
-                      <div className="flex">
-                        <span className="w-28 text-slate-500 font-medium">Kelas / Rombel</span>
-                        <span className="font-bold text-slate-900">: Kelas {currentPreviewStudent.className}</span>
-                      </div>
-                      <div className="flex">
-                        <span className="w-28 text-slate-500 font-medium">Jenis Kelamin</span>
-                        <span className="text-slate-800">
-                          : {currentPreviewStudent.gender === 'P' ? 'Perempuan (P)' : 'Laki-Laki (L)'}
-                        </span>
-                      </div>
-                    </div>
 
-                    {/* Room & Seat Highlight Box */}
-                    <div className="p-2.5 rounded-xl bg-indigo-50/80 border border-indigo-200 mt-2 space-y-1">
-                      <span className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider block flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-indigo-600" />
-                        Lokasi & Ruang Ujian
-                      </span>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-slate-700">Ruang Ujian:</span>
-                        <span className="font-extrabold text-indigo-800 text-sm">
+                      <div className="w-full p-1.5 rounded bg-indigo-50 border border-indigo-200 text-center leading-tight">
+                        <span className="text-[8px] font-bold text-indigo-700 uppercase block">
+                          RUANG / MEJA
+                        </span>
+                        <span className="text-[11px] font-extrabold text-indigo-950 block">
                           {currentPreviewStudent.roomName}
                         </span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-slate-700">Nomor Meja / Kursi:</span>
-                        <span className="font-mono font-black text-indigo-950 px-2 py-0.5 rounded bg-white border border-indigo-200">
-                          No. {String(currentPreviewStudent.seatNumber).padStart(2, '0')}
+                        <span className="text-[10px] font-mono font-black text-indigo-700">
+                          NO. {String(currentPreviewStudent.seatNumber).padStart(2, '0')}
                         </span>
                       </div>
                     </div>
-                  </div>
-                </div>
 
-                {/* Signatures & Instructions */}
-                <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-200 text-[10px] items-end">
-                  <div className="text-slate-500 space-y-1">
-                    <p className="font-semibold text-slate-700">Tata Tertib Peserta:</p>
-                    <p>1. Wajib membawa kartu ujian ini setiap sesi.</p>
-                    <p>2. Menempati kursi & ruang sesuai kartu.</p>
-                    <p>3. Mengenakan seragam sekolah rapi & sopan.</p>
-                  </div>
+                    {/* Right: Student Info + Tata Tertib + Signature */}
+                    <div className="col-span-8 flex flex-col justify-between text-[10px]">
+                      <div className="space-y-1 pb-2 border-b border-slate-200">
+                        <div className="flex">
+                          <span className="w-20 text-slate-500 shrink-0">Nama</span>
+                          <span className="font-bold text-slate-950 truncate">
+                            : {currentPreviewStudent.name}
+                          </span>
+                        </div>
+                        <div className="flex">
+                          <span className="w-20 text-slate-500 shrink-0">NISN / NIS</span>
+                          <span className="font-mono text-slate-800">
+                            : {currentPreviewStudent.nisn} / {currentPreviewStudent.nis}
+                          </span>
+                        </div>
+                        <div className="flex">
+                          <span className="w-20 text-slate-500 shrink-0">Kelas / JK</span>
+                          <span className="font-bold text-slate-900">
+                            : Kelas {currentPreviewStudent.className} ({currentPreviewStudent.gender})
+                          </span>
+                        </div>
+                        <div className="flex">
+                          <span className="w-20 text-slate-500 shrink-0">Semester</span>
+                          <span className="text-slate-800">
+                            : {config.semester} {config.academicYear}
+                          </span>
+                        </div>
+                      </div>
 
-                  <div className="text-right space-y-0.5">
-                    <p className="text-slate-600">Mengetahui,</p>
-                    <p className="font-semibold text-slate-900">Kepala {config.schoolName}</p>
-                    <div className="h-12 flex items-center justify-end">
-                      <span className="text-[9px] text-slate-300 italic">(Tanda Tangan & Cap)</span>
+                      <div className="grid grid-cols-2 gap-2 pt-2 items-end">
+                        <div className="text-[8.5px] text-slate-500 leading-snug">
+                          <p className="font-bold text-slate-700">Tata Tertib:</p>
+                          <p>1. Bawa kartu tiap sesi.</p>
+                          <p>2. Duduk sesuai no. meja.</p>
+                          <p>3. Hadir 15 mnt sblm ujian.</p>
+                          <p>4. Seragam rapi & tertib.</p>
+                        </div>
+
+                        <div className="text-[8.5px] leading-tight">
+                          <p className="text-slate-600 truncate">
+                            {config.approvalCity || 'Batang Hari'},{' '}
+                            {config.approvalDate
+                              ? new Date(`${config.approvalDate}T00:00:00`).toLocaleDateString('id-ID', {
+                                  day: 'numeric',
+                                  month: 'long',
+                                  year: 'numeric',
+                                })
+                              : ''}
+                          </p>
+                          <p className="font-semibold text-slate-800">Kepala Sekolah,</p>
+                          <div className="h-7" />
+                          <p className="font-bold text-slate-950 underline truncate">
+                            {config.headmasterName}
+                          </p>
+                          <p className="font-mono text-[8px] text-slate-600 truncate">
+                            {config.headmasterIdType || 'NIP'}. {config.headmasterNip}
+                          </p>
+                        </div>
+                      </div>
                     </div>
-                    <p className="font-bold text-slate-950 underline">{config.headmasterName}</p>
-                    <p className="font-mono text-slate-600">NIP. {config.headmasterNip}</p>
                   </div>
                 </div>
               </div>

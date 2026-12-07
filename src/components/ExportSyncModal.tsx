@@ -189,13 +189,16 @@ export const ExportSyncModal: React.FC<ExportSyncModalProps> = ({
     }
     try {
       const doc = buildExamCardsPDFDoc(config, students, slots, undefined, ori);
-      const layoutText = ori === 'landscape' ? '1 Kartu per Lembar A4 Lanskap' : '2 Kartu per Lembar A4 Potret';
+      const layoutText =
+        ori === 'landscape'
+          ? '9 Kartu per Lembar A4 Lanskap (9,0 × 6,2 cm)'
+          : '8 Kartu per Lembar A4 Potret (9,4 × 6,5 cm)';
       setReviewDoc({
         isOpen: true,
         docType: 'cards',
         orientation: ori,
         title: 'Pratinjau Kartu Peserta Ujian Siswa',
-        subtitle: `Format ${layoutText} (${students.length} Siswa Terdaftar)`,
+        subtitle: `Ukuran Standar Siap Potong • ${layoutText} (${students.length} Siswa)`,
         doc,
         fileName: `Kartu_Ujian_Siswa_${config.schoolName.replace(/\s+/g, '_')}_${ori}.pdf`,
       });
@@ -560,7 +563,11 @@ export const ExportSyncModal: React.FC<ExportSyncModalProps> = ({
               PDF Kartu Peserta Ujian Siswa
             </h4>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Cetak dan unduh kartu peserta ujian resmi untuk seluruh siswa ({students.length} siswa terdaftar) dalam format {cardsOrientation === 'landscape' ? '1 kartu/lembar A4 Lanskap' : '2 kartu/lembar A4 Potret'}.
+              Cetak dan unduh kartu peserta ujian ukuran standar siap potong untuk seluruh siswa ({students.length} siswa) dalam format{' '}
+              {cardsOrientation === 'landscape'
+                ? '9 kartu/lembar A4 Lanskap (9,0×6,2 cm)'
+                : '8 kartu/lembar A4 Potret (9,4×6,5 cm)'}
+              .
             </p>
             <OrientationToggle value={cardsOrientation} onChange={setCardsOrientation} />
           </div>
